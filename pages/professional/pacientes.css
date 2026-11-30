@@ -3,3 +3,8 @@
 #corpo-tabela-pacientes td:first-child {
   font-weight: 500;
 }
+
+#corpo-tabela-pacientes td:nth-child(4) {
+  word-break: break-all;
+  color: var(--cor-texto-suave);
+}

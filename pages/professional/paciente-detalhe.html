@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Saúde Digital — Ficha do Paciente</title>
+  <title>Saúde Digital — Ficha do paciente</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../../css/global.css" />
@@ -15,65 +15,104 @@
     <div class="app-body">
       <nav class="sidebar" id="sidebar"></nav>
       <main class="conteudo">
-        <a href="pacientes.html" class="link-voltar">← Voltar para pacientes</a>
+        <a class="link-voltar" href="pacientes.html">← Meus pacientes</a>
 
-        <div class="cartao cartao-perfil-paciente" id="cartao-perfil">
-          <div class="tabela-vazia">Carregando paciente...</div>
+        <div class="cabecalho-pagina">
+          <div>
+            <h1 id="paciente-nome">Carregando...</h1>
+            <p class="texto-suave" id="paciente-resumo"></p>
+          </div>
+          <a class="botao botao-secundario" id="botao-notificar" href="notificacoes.html">🔔 Enviar notificação</a>
         </div>
 
-        <div class="painel-flex">
-          <div>
-            <div class="cartao">
-              <h2>Histórico de consultas</h2>
-              <div id="lista-historico" class="lista-historico"></div>
-            </div>
-
-            <div class="cartao">
-              <h2>Evolução do paciente</h2>
-              <form id="formulario-evolucao">
-                <div class="campo">
-                  <label for="evolucao-indicador">Indicador geral de bem-estar</label>
-                  <select id="evolucao-indicador" required>
-                    <option value="Ótimo">Ótimo</option>
-                    <option value="Bom">Bom</option>
-                    <option value="Regular">Regular</option>
-                    <option value="Ruim">Ruim</option>
-                  </select>
-                </div>
-                <div class="campo">
-                  <label for="evolucao-texto">Notas de evolução</label>
-                  <textarea id="evolucao-texto" placeholder="Descreva a evolução clínica observada..." required></textarea>
-                </div>
-                <button type="submit" class="botao botao-primario botao-pequeno">Registrar evolução</button>
-              </form>
-              <hr class="separador" />
-              <div id="lista-evolucao" class="lista-evolucao"></div>
-            </div>
-          </div>
-
-          <div>
-            <div class="cartao">
-              <h2>Notificações</h2>
-              <p class="texto-fraco">Últimas notificações enviadas a este paciente.</p>
-              <div id="lista-notificacoes-paciente" class="lista-notificacoes-mini"></div>
-              <a class="botao botao-secundario botao-pequeno botao-bloco" id="link-nova-notificacao" href="#" style="margin-top:10px">+ Nova notificação</a>
-            </div>
-
-            <div class="cartao">
-              <h2>Conteúdos recomendados</h2>
-              <div class="campo">
-                <label for="seletor-conteudo">Recomendar conteúdo da biblioteca</label>
-                <select id="seletor-conteudo"></select>
-              </div>
-              <button type="button" class="botao botao-secundario botao-pequeno botao-bloco" id="botao-recomendar">+ Recomendar</button>
-              <hr class="separador" />
-              <div id="lista-recomendacoes"></div>
-            </div>
-          </div>
+        <div class="abas" role="tablist">
+          <button type="button" class="aba aba-ativa" role="tab" aria-selected="true" data-aba="evolucao">Evolução <span id="contagem-evolucao"></span></button>
+          <button type="button" class="aba" role="tab" aria-selected="false" data-aba="consultas">Consultas <span id="contagem-consultas"></span></button>
+          <button type="button" class="aba" role="tab" aria-selected="false" data-aba="notificacoes">Notificações <span id="contagem-notificacoes"></span></button>
+          <button type="button" class="aba" role="tab" aria-selected="false" data-aba="conteudos">Conteúdos <span id="contagem-conteudos"></span></button>
         </div>
+
+        <!-- Evolução -->
+        <section class="cartao" data-painel="evolucao">
+          <form id="formulario-evolucao" class="formulario-evolucao">
+            <div class="campo">
+              <label for="evolucao-indicador">Como o paciente está?</label>
+              <select id="evolucao-indicador">
+                <option value="Ótimo">Ótimo</option>
+                <option value="Bom" selected>Bom</option>
+                <option value="Regular">Regular</option>
+                <option value="Ruim">Ruim</option>
+              </select>
+            </div>
+            <div class="campo campo-texto">
+              <label for="evolucao-texto">Nota de evolução</label>
+              <textarea id="evolucao-texto" rows="2" maxlength="2000" placeholder="Descreva a evolução clínica do paciente"></textarea>
+            </div>
+            <button type="submit" class="botao botao-primario" id="botao-salvar-evolucao">Registrar</button>
+          </form>
+          <p class="dica">Notas de evolução ficam criptografadas e não podem ser editadas nem apagadas (registro clínico).</p>
+          <div id="lista-evolucao"></div>
+        </section>
+
+        <!-- Consultas realizadas -->
+        <section class="cartao" data-painel="consultas" hidden>
+          <div class="wrapper-tabela" id="caixa-consultas">
+            <table>
+              <thead>
+                <tr><th>Data</th><th>Hora</th><th>Peso</th><th>IMC</th><th>Pressão</th><th>Freq. cardíaca</th><th>Glicemia</th><th></th></tr>
+              </thead>
+              <tbody id="corpo-consultas"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Notificações enviadas -->
+        <section class="cartao" data-painel="notificacoes" hidden>
+          <p class="dica">Para corrigir ou excluir, use <a id="link-gerenciar-notificacoes" href="notificacoes.html">Notificações</a>.</p>
+          <div id="lista-notificacoes"></div>
+        </section>
+
+        <!-- Conteúdos recomendados -->
+        <section class="cartao" data-painel="conteudos" hidden>
+          <div class="grupo-botoes" style="margin-bottom:12px">
+            <button type="button" class="botao botao-primario botao-pequeno" id="botao-recomendar">+ Recomendar conteúdo</button>
+          </div>
+          <div id="lista-recomendacoes"></div>
+        </section>
       </main>
     </div>
   </div>
+
+  <dialog class="modal modal-largo" id="modal-consulta">
+    <div class="modal-cabecalho">
+      <h2>Dados da consulta</h2>
+      <button type="button" class="modal-fechar" data-fechar="modal-consulta" aria-label="Fechar">✕</button>
+    </div>
+    <div class="modal-corpo" id="detalhe-consulta"></div>
+    <div class="modal-rodape">
+      <button type="button" class="botao botao-primario" data-fechar="modal-consulta">Fechar</button>
+    </div>
+  </dialog>
+
+  <dialog class="modal" id="modal-recomendar">
+    <form method="dialog" id="formulario-recomendar">
+      <div class="modal-cabecalho">
+        <h2>Recomendar conteúdo</h2>
+        <button type="button" class="modal-fechar" data-fechar="modal-recomendar" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-corpo">
+        <div class="campo">
+          <label for="recomendar-conteudo">Conteúdo da biblioteca</label>
+          <select id="recomendar-conteudo" required></select>
+          <p class="dica">Aparecem só os conteúdos ainda não recomendados a este paciente. Para criar novos, use a página Conteúdos.</p>
+        </div>
+      </div>
+      <div class="modal-rodape">
+        <button type="button" class="botao botao-fantasma" data-fechar="modal-recomendar">Cancelar</button>
+        <button type="submit" class="botao botao-primario" id="botao-salvar-recomendacao">Recomendar</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="../../js/storage.js"></script>
   <script src="../../js/aplicacao.js"></script>

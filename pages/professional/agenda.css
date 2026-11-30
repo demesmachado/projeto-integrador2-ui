@@ -1,35 +1,53 @@
-/* agenda.css (professional) */
+/* agenda.css (professional) — os blocos de dados clínicos (.detalhe-*) e .resumo-consulta vêm do global.css */
 
 #corpo-tabela-agenda td:first-child {
   font-weight: 500;
   white-space: nowrap;
 }
 
-.campo-vazio-dado {
-  color: var(--cor-texto-fraco);
+#corpo-tabela-agenda td a {
+  color: var(--cor-primaria-escura);
+  font-weight: 500;
+  text-decoration: none;
 }
 
-.grade-dados-consulta {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 12px;
-  margin-bottom: 16px;
+#corpo-tabela-agenda td a:hover {
+  text-decoration: underline;
 }
 
-.item-dado-consulta {
-  background: var(--verde-50);
-  border-radius: var(--raio-pequeno);
-  padding: 10px 12px;
-}
-
-.item-dado-consulta .rotulo {
-  display: block;
-  font-size: 12px;
+.filtro-data {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
   color: var(--cor-texto-suave);
-  margin-bottom: 2px;
+  white-space: nowrap;
 }
 
-.item-dado-consulta .valor-dado {
-  font-weight: 700;
-  font-size: 15px;
+.filtro-data input {
+  max-width: 160px;
+}
+
+/* IMC mostrado ao vivo no formulário (prévia: o valor oficial é calculado pelo servidor) */
+.campo-calculado {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px dashed var(--cor-borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--verde-50);
+  color: var(--cor-primaria-escura);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+@media (max-width: 640px) {
+  .filtro-data {
+    width: 100%;
+  }
+  .filtro-data input {
+    max-width: none;
+    flex: 1;
+  }
 }

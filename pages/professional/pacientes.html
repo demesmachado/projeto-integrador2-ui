@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Saúde Digital — Meus Pacientes</title>
+  <title>Saúde Digital — Meus pacientes</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../../css/global.css" />
@@ -18,19 +18,28 @@
         <div class="cabecalho-pagina">
           <div>
             <h1>Meus pacientes</h1>
-            <p class="texto-suave">Pacientes vinculados a você. Clique em um paciente para ver a ficha completa.</p>
+            <p class="texto-suave">Pacientes sob a sua responsabilidade. Abra a ficha para ver evolução, histórico e recomendações.</p>
           </div>
+          <button type="button" class="botao botao-primario" id="botao-novo-paciente">+ Novo paciente</button>
         </div>
 
         <div class="cartao">
           <div class="barra-busca">
-            <input type="search" id="campo-busca" placeholder="Buscar por nome..." />
+            <input type="search" id="campo-busca" placeholder="Buscar por nome..." aria-label="Buscar paciente por nome" />
           </div>
           <div class="wrapper-tabela">
             <table>
-              <thead><tr><th>Paciente</th><th>Sexo</th><th>Idade</th><th style="width:140px">Ações</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Nome</th>
+                  <th>Sexo</th>
+                  <th>Idade</th>
+                  <th>E-mail</th>
+                  <th style="width:270px">Ações</th>
+                </tr>
+              </thead>
               <tbody id="corpo-tabela-pacientes">
-                <tr><td colspan="4" class="tabela-vazia">Carregando...</td></tr>
+                <tr><td colspan="5" class="tabela-vazia">Carregando...</td></tr>
               </tbody>
             </table>
           </div>
@@ -38,6 +47,46 @@
       </main>
     </div>
   </div>
+
+  <dialog class="modal" id="modal-paciente">
+    <form method="dialog" id="formulario-paciente">
+      <div class="modal-cabecalho">
+        <h2 id="titulo-modal-paciente">Novo paciente</h2>
+        <button type="button" class="modal-fechar" data-fechar="modal-paciente" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-corpo">
+        <input type="hidden" id="paciente-id" />
+        <div class="campo">
+          <label for="paciente-nome">Nome completo</label>
+          <input type="text" id="paciente-nome" required />
+        </div>
+        <div class="linha-campos">
+          <div class="campo">
+            <label for="paciente-sexo">Sexo</label>
+            <select id="paciente-sexo" required>
+              <option value="Feminino">Feminino</option>
+              <option value="Masculino">Masculino</option>
+              <option value="Outro">Outro</option>
+            </select>
+          </div>
+          <div class="campo">
+            <label for="paciente-nascimento">Data de nascimento</label>
+            <input type="date" id="paciente-nascimento" required />
+          </div>
+        </div>
+        <div class="campo">
+          <label for="paciente-email">E-mail</label>
+          <input type="email" id="paciente-email" required />
+          <p class="dica" id="dica-senha-paciente">Você ficará como profissional responsável. A senha de acesso é gerada automaticamente e exibida uma única vez.</p>
+        </div>
+      </div>
+      <div class="modal-rodape">
+        <button type="button" class="botao botao-fantasma" data-fechar="modal-paciente">Cancelar</button>
+        <button type="submit" class="botao botao-primario" id="botao-salvar-paciente">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="../../js/storage.js"></script>
   <script src="../../js/aplicacao.js"></script>
   <script src="pacientes.js"></script>

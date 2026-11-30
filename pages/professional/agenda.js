@@ -1,239 +1,342 @@
-/* agenda.js (professional) */
+/* agenda.js (professional) — /agenda: horários, solicitações, confirmação e registro clínico da consulta */
 (function () {
   const sessao = window.App.protegerPagina(['profissional']);
   if (!sessao) return;
 
-  const modalHorario = document.getElementById('modal-horario');
-  const formHorario = document.getElementById('formulario-horario');
-  const modalConsulta = document.getElementById('modal-consulta');
-  const formConsulta = document.getElementById('formulario-consulta');
+  const COLUNAS = 5;
+  const POR_PAGINA = 10;
 
-  let filtroStatus = '';
-  let termoBusca = '';
+  const corpo = document.getElementById('corpo-tabela-agenda');
+  const campoBusca = document.getElementById('filtro-busca');
+  const campoStatus = document.getElementById('filtro-status');
+  const campoDe = document.getElementById('filtro-de');
+  const campoAte = document.getElementById('filtro-ate');
 
-  function render() {
-    let lista = window.DB.Agenda.listar({ professionalId: sessao.userId });
-    if (filtroStatus) lista = lista.filter((a) => a.status === filtroStatus);
-    if (termoBusca) {
-      const alvo = termoBusca.toLowerCase();
-      lista = lista.filter((a) => {
-        const paciente = a.patientId ? window.DB.Pacientes.obter(a.patientId) : null;
-        return paciente && paciente.nome.toLowerCase().includes(alvo);
+  let itensDaPagina = [];
+
+  function filtrosAtuais() {
+    return {
+      busca: campoBusca.value.trim(),
+      status: campoStatus.value,
+      de: campoDe.value,
+      ate: campoAte.value
+    };
+  }
+
+  const lista = window.App.criarListaPaginada({
+    referencia: document.querySelector('main .wrapper-tabela'),
+    buscar: function (pagina) {
+      return window.DB.Agenda.listar(Object.assign({ pagina: pagina, limite: POR_PAGINA }, filtrosAtuais()));
+    },
+    aoIniciar: function () {
+      window.App.carregandoEmTabela(corpo, COLUNAS);
+    },
+    aoCarregar: renderizar,
+    aoFalhar: function (erro) {
+      window.App.erroEmTabela(corpo, COLUNAS, erro, function () {
+        lista.recarregar();
       });
     }
+  });
 
-    const corpo = document.getElementById('corpo-tabela-agenda');
-    if (lista.length === 0) {
-      corpo.innerHTML = '<tr><td colspan="5" class="tabela-vazia">Nenhum horário encontrado. Clique em "Novo horário" para começar.</td></tr>';
+  // ---------- tabela ----------
+
+  function botao(acao, id, rotulo, classe) {
+    return '<button type="button" class="botao ' + classe + ' botao-pequeno" data-acao="' + acao + '" data-id="' + window.App.escaparHtml(id) + '">' + rotulo + '</button>';
+  }
+
+  function acoesDoHorario(item) {
+    switch (item.status) {
+      case 'solicitada':
+        return botao('confirmar', item.id, 'Confirmar', 'botao-primario') + botao('recusar', item.id, 'Recusar', 'botao-contorno');
+      case 'confirmada':
+        return botao('registrar', item.id, 'Registrar consulta', 'botao-primario') + botao('cancelar', item.id, 'Cancelar', 'botao-contorno');
+      case 'realizada':
+        return botao('ver', item.id, 'Ver dados', 'botao-contorno');
+      default:
+        // disponível, recusada e cancelada: nada clínico nem em andamento — pode sair da agenda
+        return botao('excluir', item.id, 'Excluir', 'botao-perigo');
+    }
+  }
+
+  function renderizar(resposta) {
+    itensDaPagina = resposta.itens;
+    if (itensDaPagina.length === 0) {
+      const filtros = filtrosAtuais();
+      const filtrando = Object.keys(filtros).some(function (chave) { return filtros[chave]; });
+      corpo.innerHTML = '<tr><td colspan="' + COLUNAS + '" class="tabela-vazia">' +
+        (filtrando ? 'Nenhum horário encontrado com esses filtros.' : 'Sua agenda está vazia. Clique em "Novo horário" para começar.') + '</td></tr>';
       return;
     }
 
-    corpo.innerHTML = lista
-      .map(function (a) {
-        const paciente = a.patientId ? window.DB.Pacientes.obter(a.patientId) : null;
+    corpo.innerHTML = itensDaPagina
+      .map(function (item) {
+        const paciente = item.paciente
+          ? '<a href="paciente-detalhe.html?id=' + encodeURIComponent(item.paciente.id) + '">' + window.App.escaparHtml(item.paciente.nome) + '</a>'
+          : '<span class="texto-fraco">—</span>';
         return (
           '<tr>' +
-          '<td>' + window.App.formatarData(a.data) + '</td>' +
-          '<td>' + a.hora + '</td>' +
-          '<td>' + (paciente ? window.App.escaparHtml(paciente.nome) : '<span class="campo-vazio-dado">Disponível</span>') + '</td>' +
-          '<td>' + window.App.etiquetaStatusAgenda(a.status) + '</td>' +
-          '<td class="grupo-botoes">' + acoesParaLinha(a) + '</td>' +
+          '<td>' + window.App.formatarData(item.data) + '</td>' +
+          '<td>' + window.App.escaparHtml(item.hora) + '</td>' +
+          '<td>' + paciente + '</td>' +
+          '<td>' + window.App.etiquetaStatusAgenda(item.status) + '</td>' +
+          '<td class="grupo-botoes">' + acoesDoHorario(item) + '</td>' +
           '</tr>'
         );
       })
       .join('');
-
-    ligarAcoes();
   }
 
-  function acoesParaLinha(a) {
-    if (a.status === 'disponivel') {
-      return '<button type="button" class="botao botao-perigo botao-pequeno" data-excluir="' + a.id + '">Excluir</button>';
+  function achar(id) {
+    return itensDaPagina.find(function (item) { return item.id === id; });
+  }
+
+  function descricaoDoHorario(item) {
+    return window.App.formatarData(item.data) + ' às ' + item.hora + (item.paciente ? ' (' + item.paciente.nome + ')' : '');
+  }
+
+  /** Conflito/inexistente = a linha na tela ficou velha (outra ação chegou antes): recarrega para refletir a situação real. */
+  function aoFalharNaAcao(erro, mensagemPadrao) {
+    window.App.tratarErro(erro, mensagemPadrao);
+    if (erro && (erro.status === 409 || erro.status === 404)) lista.recarregar();
+  }
+
+  // ---------- ações da linha (confirmar, recusar, cancelar, excluir, registrar, ver) ----------
+
+  corpo.addEventListener('click', function (evento) {
+    const alvo = evento.target.closest('[data-acao]');
+    if (!alvo || alvo.disabled) return;
+    const item = achar(alvo.dataset.id);
+    if (!item) return;
+
+    switch (alvo.dataset.acao) {
+      case 'confirmar':
+        executarTransicao(alvo, item, 'confirmar', 'Confirmar a consulta de ' + descricaoDoHorario(item) + '?', 'Consulta confirmada.');
+        break;
+      case 'recusar':
+        executarTransicao(alvo, item, 'recusar', 'Recusar a solicitação de ' + descricaoDoHorario(item) + '? O horário ficará como recusado.', 'Solicitação recusada.');
+        break;
+      case 'cancelar':
+        executarTransicao(alvo, item, 'cancelar', 'Cancelar a consulta confirmada de ' + descricaoDoHorario(item) + '?', 'Consulta cancelada.');
+        break;
+      case 'excluir':
+        excluirHorario(alvo, item);
+        break;
+      case 'registrar':
+        abrirRegistro(item);
+        break;
+      case 'ver':
+        verDados(alvo, item);
+        break;
     }
-    if (a.status === 'solicitada') {
-      return (
-        '<button type="button" class="botao botao-primario botao-pequeno" data-confirmar="' + a.id + '">Confirmar</button>' +
-        '<button type="button" class="botao botao-perigo botao-pequeno" data-recusar="' + a.id + '">Recusar</button>'
-      );
-    }
-    if (a.status === 'confirmada') {
-      return (
-        '<button type="button" class="botao botao-secundario botao-pequeno" data-registrar="' + a.id + '">Registrar consulta</button>' +
-        '<button type="button" class="botao botao-fantasma botao-pequeno" data-cancelar="' + a.id + '">Cancelar</button>'
-      );
-    }
-    if (a.status === 'realizada') {
-      return '<button type="button" class="botao botao-contorno botao-pequeno" data-ver="' + a.id + '">Ver dados</button>';
-    }
-    return '<button type="button" class="botao botao-perigo botao-pequeno" data-excluir="' + a.id + '">Excluir</button>';
-  }
-
-  function ligarAcoes() {
-    document.querySelectorAll('[data-confirmar]').forEach((b) => b.addEventListener('click', () => confirmar(b.dataset.confirmar)));
-    document.querySelectorAll('[data-recusar]').forEach((b) => b.addEventListener('click', () => recusar(b.dataset.recusar)));
-    document.querySelectorAll('[data-cancelar]').forEach((b) => b.addEventListener('click', () => cancelar(b.dataset.cancelar)));
-    document.querySelectorAll('[data-excluir]').forEach((b) => b.addEventListener('click', () => excluir(b.dataset.excluir)));
-    document.querySelectorAll('[data-registrar]').forEach((b) => b.addEventListener('click', () => abrirRegistrarConsulta(b.dataset.registrar)));
-    document.querySelectorAll('[data-ver]').forEach((b) => b.addEventListener('click', () => abrirVerConsulta(b.dataset.ver)));
-  }
-
-  function confirmar(id) {
-    window.DB.Agenda.confirmar(id);
-    window.App.toast('Consulta confirmada.', 'sucesso');
-    render();
-  }
-
-  function recusar(id) {
-    if (!window.App.confirmarAcao('Recusar a solicitação deste paciente?')) return;
-    window.DB.Agenda.recusar(id);
-    window.App.toast('Solicitação recusada.', 'info');
-    render();
-  }
-
-  function cancelar(id) {
-    if (!window.App.confirmarAcao('Cancelar esta consulta confirmada?')) return;
-    window.DB.Agenda.atualizar(id, { status: 'cancelada' });
-    window.App.toast('Consulta cancelada.', 'info');
-    render();
-  }
-
-  function excluir(id) {
-    if (!window.App.confirmarExclusao('Excluir este horário da agenda?')) return;
-    window.DB.Agenda.excluir(id);
-    window.App.toast('Horário excluído.', 'sucesso');
-    render();
-  }
-
-  // ---------- novo horário ----------
-
-  document.getElementById('botao-novo-horario').addEventListener('click', function () {
-    formHorario.reset();
-    document.getElementById('horario-data').valueAsDate = new Date();
-    window.App.abrirModal('modal-horario');
   });
 
-  formHorario.addEventListener('submit', function (evento) {
-    evento.preventDefault();
-    const data = document.getElementById('horario-data').value;
-    const hora = document.getElementById('horario-hora').value;
-    if (!data || !hora) {
-      window.App.toast('Informe data e hora.', 'erro');
-      return;
-    }
-    window.DB.Agenda.criarHorario({ professionalId: sessao.userId, organizationId: sessao.organizationId, data, hora });
-    window.App.toast('Horário criado.', 'sucesso');
-    window.App.fecharModal('modal-horario');
-    render();
-  });
-
-  // ---------- registrar consulta ----------
-
-  function atualizarImcCalculado() {
-    const peso = document.getElementById('consulta-peso').value;
-    const altura = document.getElementById('consulta-altura').value;
-    const imc = window.App.calcularImc(peso, altura);
-    const campoImc = document.getElementById('consulta-imc');
-    if (imc === null) {
-      campoImc.value = '';
-    } else {
-      const classificacao = window.App.classificarImc(imc);
-      campoImc.value = imc + ' — ' + classificacao;
-    }
+  async function executarTransicao(botaoClicado, item, acao, pergunta, sucesso) {
+    if (!window.App.confirmarAcao(pergunta)) return;
+    await window.App.executar(botaoClicado, async function () {
+      try {
+        await window.DB.Agenda[acao](item.id);
+        window.App.toast(sucesso, 'sucesso');
+        lista.recarregar();
+      } catch (erro) {
+        aoFalharNaAcao(erro, 'Não foi possível atualizar o horário.');
+      }
+    });
   }
 
-  document.getElementById('consulta-peso').addEventListener('input', atualizarImcCalculado);
-  document.getElementById('consulta-altura').addEventListener('input', atualizarImcCalculado);
-
-  function abrirRegistrarConsulta(id) {
-    const agendamento = window.DB.Agenda.obter(id);
-    if (!agendamento) return;
-    const paciente = window.DB.Pacientes.obter(agendamento.patientId);
-    formConsulta.reset();
-    document.getElementById('consulta-agendamento-id').value = id;
-    document.getElementById('paciente-nome-consulta').textContent = paciente ? paciente.nome : '';
-    document.getElementById('consulta-imc').value = '';
-    window.App.abrirModal('modal-consulta');
-  }
-
-  formConsulta.addEventListener('submit', async function (evento) {
-    evento.preventDefault();
-    const id = document.getElementById('consulta-agendamento-id').value;
-    const peso = document.getElementById('consulta-peso').value;
-    const altura = document.getElementById('consulta-altura').value;
-    const imc = window.App.calcularImc(peso, altura);
-
-    const dadosClinicos = {
-      peso: peso || null,
-      altura: altura || null,
-      imc: imc,
-      pressaoArterial: document.getElementById('consulta-pressao').value.trim() || null,
-      frequenciaCardiaca: document.getElementById('consulta-bpm').value || null,
-      glicemia: document.getElementById('consulta-glicemia').value || null,
-      habitosSono: document.getElementById('consulta-sono').value || null,
-      atividadeFisica: document.getElementById('consulta-atividade').value || null,
-      alimentacao: document.getElementById('consulta-alimentacao').value.trim() || null,
-      observacoes: document.getElementById('consulta-observacoes').value.trim() || null
-    };
-
-    await window.DB.Agenda.registrarConsulta(id, dadosClinicos);
-    window.App.toast('Consulta registrada com sucesso.', 'sucesso');
-    window.App.fecharModal('modal-consulta');
-    render();
-  });
-
-  // ---------- ver dados da consulta ----------
-
-  function itemDado(rotulo, valor, etiquetaExtra) {
-    if (valor === null || valor === undefined || valor === '') return '';
-    return (
-      '<div class="item-dado-consulta"><span class="rotulo">' + rotulo + '</span>' +
-      '<span class="valor-dado">' + window.App.escaparHtml(valor) + (etiquetaExtra || '') + '</span></div>'
-    );
-  }
-
-  async function abrirVerConsulta(id) {
-    const agendamento = window.DB.Agenda.obter(id);
-    if (!agendamento) return;
-    const paciente = window.DB.Pacientes.obter(agendamento.patientId);
-    const dados = (await window.DB.Agenda.dadosClinicos(agendamento)) || {};
-
-    const bpmClass = dados.frequenciaCardiaca ? window.App.classificarIndicador('bpm', dados.frequenciaCardiaca) : null;
-    const glicemiaClass = dados.glicemia ? window.App.classificarIndicador('glicemia', dados.glicemia) : null;
-
-    let html = '<p class="texto-suave">' + window.App.escaparHtml(paciente ? paciente.nome : '') +
-      ' — ' + window.App.formatarData(agendamento.data) + ' às ' + agendamento.hora + '</p>';
-
-    html += '<div class="grade-dados-consulta">';
-    html += itemDado('Peso', dados.peso ? dados.peso + ' kg' : '');
-    html += itemDado('Altura', dados.altura ? dados.altura + ' m' : '');
-    html += itemDado('IMC', dados.imc ? dados.imc + ' (' + window.App.classificarImc(dados.imc) + ')' : '');
-    html += itemDado('Pressão arterial', dados.pressaoArterial ? dados.pressaoArterial + ' mmHg' : '');
-    html += itemDado('Frequência cardíaca', dados.frequenciaCardiaca ? dados.frequenciaCardiaca + ' bpm' + (bpmClass ? ' — ' + bpmClass : '') : '');
-    html += itemDado('Glicemia', dados.glicemia ? dados.glicemia + ' mg/dL' + (glicemiaClass ? ' — ' + glicemiaClass : '') : '');
-    html += itemDado('Hábitos de sono', dados.habitosSono);
-    html += itemDado('Atividade física', dados.atividadeFisica);
-    html += '</div>';
-
-    if (dados.alimentacao) html += '<p><strong>Alimentação:</strong> ' + window.App.escaparHtml(dados.alimentacao) + '</p>';
-    if (dados.observacoes) html += '<p><strong>Observações:</strong> ' + window.App.escaparHtml(dados.observacoes) + '</p>';
-
-    const algumDado = Object.values(dados).some((v) => v !== null && v !== undefined && v !== '');
-    if (!algumDado) html += '<p class="vazio">Nenhum dado clínico foi registrado nesta consulta.</p>';
-
-    document.getElementById('corpo-ver-consulta').innerHTML = html;
-    window.App.abrirModal('modal-ver-consulta');
+  async function excluirHorario(botaoClicado, item) {
+    if (!window.App.confirmarExclusao('Excluir o horário de ' + window.App.formatarData(item.data) + ' às ' + item.hora + '?')) return;
+    await window.App.executar(botaoClicado, async function () {
+      try {
+        await window.DB.Agenda.excluir(item.id);
+        window.App.toast('Horário excluído.', 'sucesso');
+        lista.recarregar();
+      } catch (erro) {
+        aoFalharNaAcao(erro, 'Não foi possível excluir o horário.');
+      }
+    });
   }
 
   // ---------- filtros ----------
 
-  document.getElementById('filtro-status').addEventListener('change', function (e) {
-    filtroStatus = e.target.value;
-    render();
-  });
-  document.getElementById('campo-busca').addEventListener('input', function (e) {
-    termoBusca = e.target.value;
-    render();
+  campoBusca.addEventListener('input', window.App.debounce(function () {
+    lista.voltarAoInicio();
+  }, 350));
+
+  function aoMudarFiltroDeData() {
+    if (campoDe.value && campoAte.value && campoDe.value > campoAte.value) {
+      window.App.toast('A data inicial não pode ser depois da data final.', 'erro');
+      return;
+    }
+    lista.voltarAoInicio();
+  }
+
+  campoStatus.addEventListener('change', function () { lista.voltarAoInicio(); });
+  campoDe.addEventListener('change', aoMudarFiltroDeData);
+  campoAte.addEventListener('change', aoMudarFiltroDeData);
+
+  document.getElementById('botao-limpar-filtros').addEventListener('click', function () {
+    campoBusca.value = '';
+    campoStatus.value = '';
+    campoDe.value = '';
+    campoAte.value = '';
+    lista.voltarAoInicio();
   });
 
-  render();
+  // ---------- novo horário ----------
+
+  const formHorario = document.getElementById('formulario-horario');
+
+  document.getElementById('botao-novo-horario').addEventListener('click', function () {
+    formHorario.reset();
+    document.getElementById('horario-data').min = window.App.hojeISO();
+    window.App.abrirModal('modal-horario');
+  });
+
+  formHorario.addEventListener('submit', async function (evento) {
+    evento.preventDefault();
+    const dados = {
+      data: document.getElementById('horario-data').value,
+      hora: document.getElementById('horario-hora').value
+    };
+    if (!dados.data || !dados.hora) {
+      window.App.toast('Informe a data e a hora do horário.', 'erro');
+      return;
+    }
+
+    await window.App.executar(document.getElementById('botao-salvar-horario'), async function () {
+      try {
+        await window.DB.Agenda.criarHorario(dados);
+        window.App.fecharModal('modal-horario');
+        window.App.toast('Horário criado.', 'sucesso');
+        lista.recarregar();
+      } catch (erro) {
+        window.App.tratarErro(erro, 'Não foi possível criar o horário.');
+      }
+    });
+  });
+
+  // ---------- registrar a consulta (dados clínicos) ----------
+
+  const formRegistro = document.getElementById('formulario-registro');
+  const campoPeso = document.getElementById('registro-peso');
+  const campoAltura = document.getElementById('registro-altura');
+  const saidaImc = document.getElementById('registro-imc');
+
+  const formatarNumero = window.App.formatarNumero;
+
+  /** Só uma prévia: o IMC oficial é calculado e gravado pelo servidor. */
+  function atualizarPreviaImc() {
+    const imc = window.App.calcularImc(campoPeso.value, campoAltura.value);
+    saidaImc.textContent = imc === null ? '—' : formatarNumero(imc) + ' kg/m² · ' + window.App.classificarImc(imc);
+  }
+
+  campoPeso.addEventListener('input', atualizarPreviaImc);
+  campoAltura.addEventListener('input', atualizarPreviaImc);
+
+  function abrirRegistro(item) {
+    formRegistro.reset();
+    document.getElementById('registro-id').value = item.id;
+    document.getElementById('registro-resumo').textContent = 'Consulta de ' + descricaoDoHorario(item);
+    atualizarPreviaImc();
+    window.App.abrirModal('modal-registro');
+  }
+
+  /** Lê um número opcional; vazio = não informado (undefined). Fora da faixa lança um erro com texto amigável. */
+  function lerNumero(idCampo, rotulo, minimo, maximo, inteiro) {
+    const bruto = document.getElementById(idCampo).value.trim();
+    if (bruto === '') return undefined;
+    const numero = Number(bruto.replace(',', '.'));
+    if (!isFinite(numero) || numero < minimo || numero > maximo || (inteiro && !Number.isInteger(numero))) {
+      throw new Error(rotulo + ' deve ser um número' + (inteiro ? ' inteiro' : '') + ' entre ' + formatarNumero(minimo) + ' e ' + formatarNumero(maximo) + '.');
+    }
+    return numero;
+  }
+
+  function lerTexto(idCampo) {
+    const valor = document.getElementById(idCampo).value.trim();
+    return valor === '' ? undefined : valor;
+  }
+
+  function lerDadosClinicos() {
+    const dados = {
+      peso: lerNumero('registro-peso', 'O peso', 1, 500),
+      altura: lerNumero('registro-altura', 'A altura (em metros)', 0.3, 2.8),
+      pressaoArterial: lerTexto('registro-pressao'),
+      frequenciaCardiaca: lerNumero('registro-fc', 'A frequência cardíaca', 20, 300, true),
+      glicemia: lerNumero('registro-glicemia', 'A glicemia', 10, 1500),
+      habitosSono: lerTexto('registro-sono'),
+      atividadeFisica: lerTexto('registro-atividade'),
+      alimentacao: lerTexto('registro-alimentacao'),
+      observacoes: lerTexto('registro-observacoes')
+    };
+
+    if (dados.pressaoArterial !== undefined) {
+      const pressao = dados.pressaoArterial.replace(/\s+/g, '');
+      const partes = /^(\d{2,3})\/(\d{2,3})$/.exec(pressao);
+      if (!partes || Number(partes[1]) <= Number(partes[2])) {
+        throw new Error('Informe a pressão arterial no formato 120/80 (sistólica maior que a diastólica).');
+      }
+      dados.pressaoArterial = pressao;
+    }
+
+    // o IMC não vai no corpo: o servidor calcula a partir de peso e altura
+    Object.keys(dados).forEach(function (chave) {
+      if (dados[chave] === undefined) delete dados[chave];
+    });
+    return dados;
+  }
+
+  formRegistro.addEventListener('submit', async function (evento) {
+    evento.preventDefault();
+
+    let dados;
+    try {
+      dados = lerDadosClinicos();
+    } catch (erro) {
+      window.App.toast(erro.message, 'erro');
+      return;
+    }
+
+    if (Object.keys(dados).length === 0 &&
+        !window.App.confirmarAcao('Nenhum dado clínico foi preenchido. Registrar a consulta como realizada mesmo assim?')) {
+      return;
+    }
+
+    const id = document.getElementById('registro-id').value;
+    await window.App.executar(document.getElementById('botao-salvar-registro'), async function () {
+      try {
+        await window.DB.Agenda.registrar(id, dados);
+        window.App.fecharModal('modal-registro');
+        window.App.toast('Consulta registrada.', 'sucesso');
+        lista.recarregar();
+      } catch (erro) {
+        if (erro && (erro.status === 409 || erro.status === 404)) window.App.fecharModal('modal-registro');
+        aoFalharNaAcao(erro, 'Não foi possível registrar a consulta.');
+      }
+    });
+  });
+
+  // ---------- ver os dados de uma consulta realizada ----------
+
+  function desenharDetalhe(consulta) {
+    document.getElementById('detalhe-conteudo').innerHTML =
+      '<p class="resumo-consulta">' + window.App.escaparHtml(descricaoDoHorario(consulta)) + '</p>' +
+      window.App.htmlDadosClinicos(consulta.dadosClinicos);
+  }
+
+  async function verDados(botaoClicado, item) {
+    await window.App.executar(botaoClicado, async function () {
+      try {
+        // a listagem não traz dados clínicos: o detalhe (decifrado pelo servidor) vem de GET /agenda/:id
+        const consulta = await window.DB.Agenda.obter(item.id);
+        desenharDetalhe(consulta);
+        window.App.abrirModal('modal-detalhe');
+      } catch (erro) {
+        aoFalharNaAcao(erro, 'Não foi possível carregar os dados da consulta.');
+      }
+    });
+  }
+
+  lista.carregar(1);
 })();

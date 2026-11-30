@@ -37,7 +37,7 @@
                   <th>Telefone</th>
                   <th>E-mail</th>
                   <th>Pacientes</th>
-                  <th style="width:160px">Ações</th>
+                  <th style="width:270px">Ações</th>
                 </tr>
               </thead>
               <tbody id="corpo-tabela-profissionais"></tbody>
@@ -84,11 +84,17 @@
             <input type="email" id="profissional-email" required />
           </div>
         </div>
-        <div id="area-senha-gerada"></div>
+        <div class="campo" id="campo-situacao" hidden>
+          <label for="profissional-ativo">Situação da conta</label>
+          <select id="profissional-ativo">
+            <option value="true">Ativa</option>
+            <option value="false">Desativada (não consegue entrar; o histórico é preservado)</option>
+          </select>
+        </div>
       </div>
       <div class="modal-rodape">
         <button type="button" class="botao botao-fantasma" data-fechar="modal-profissional">Cancelar</button>
-        <button type="submit" class="botao botao-primario">Salvar</button>
+        <button type="submit" class="botao botao-primario" id="botao-salvar-profissional">Salvar</button>
       </div>
     </form>
   </dialog>

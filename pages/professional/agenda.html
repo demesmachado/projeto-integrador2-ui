@@ -18,14 +18,15 @@
         <div class="cabecalho-pagina">
           <div>
             <h1>Agenda</h1>
-            <p class="texto-suave">Crie horários disponíveis e gerencie as solicitações dos seus pacientes.</p>
+            <p class="texto-suave">Crie horários, responda às solicitações dos pacientes e registre os dados de cada atendimento.</p>
           </div>
           <button type="button" class="botao botao-primario" id="botao-novo-horario">+ Novo horário</button>
         </div>
 
         <div class="cartao">
           <div class="barra-busca">
-            <select id="filtro-status">
+            <input type="search" id="filtro-busca" placeholder="Buscar por paciente..." aria-label="Buscar por paciente" />
+            <select id="filtro-status" aria-label="Filtrar por status">
               <option value="">Todos os status</option>
               <option value="disponivel">Disponível</option>
               <option value="solicitada">Aguardando confirmação</option>
@@ -34,14 +35,29 @@
               <option value="recusada">Recusada</option>
               <option value="cancelada">Cancelada</option>
             </select>
-            <input type="search" id="campo-busca" placeholder="Buscar por paciente..." />
+            <label class="filtro-data" for="filtro-de">Período: de
+              <input type="date" id="filtro-de" />
+            </label>
+            <label class="filtro-data" for="filtro-ate">até
+              <input type="date" id="filtro-ate" />
+            </label>
+            <button type="button" class="botao botao-fantasma botao-pequeno" id="botao-limpar-filtros">Limpar filtros</button>
           </div>
+
           <div class="wrapper-tabela">
             <table>
               <thead>
-                <tr><th>Data</th><th>Hora</th><th>Paciente</th><th>Status</th><th style="width:260px">Ações</th></tr>
+                <tr>
+                  <th>Data</th>
+                  <th>Hora</th>
+                  <th>Paciente</th>
+                  <th>Status</th>
+                  <th style="width:260px">Ações</th>
+                </tr>
               </thead>
-              <tbody id="corpo-tabela-agenda"></tbody>
+              <tbody id="corpo-tabela-agenda">
+                <tr><td colspan="5" class="tabela-vazia">Carregando...</td></tr>
+              </tbody>
             </table>
           </div>
         </div>
@@ -49,10 +65,11 @@
     </div>
   </div>
 
+  <!-- Novo horário -->
   <dialog class="modal" id="modal-horario">
     <form method="dialog" id="formulario-horario">
       <div class="modal-cabecalho">
-        <h2>Novo horário disponível</h2>
+        <h2>Novo horário</h2>
         <button type="button" class="modal-fechar" data-fechar="modal-horario" aria-label="Fechar">✕</button>
       </div>
       <div class="modal-corpo">
@@ -66,97 +83,105 @@
             <input type="time" id="horario-hora" required />
           </div>
         </div>
+        <p class="dica">Os pacientes vinculados a você poderão solicitar este horário. Você confirma ou recusa depois.</p>
       </div>
       <div class="modal-rodape">
         <button type="button" class="botao botao-fantasma" data-fechar="modal-horario">Cancelar</button>
-        <button type="submit" class="botao botao-primario">Criar horário</button>
+        <button type="submit" class="botao botao-primario" id="botao-salvar-horario">Criar horário</button>
       </div>
     </form>
   </dialog>
 
-  <dialog class="modal modal-largo" id="modal-consulta">
-    <form method="dialog" id="formulario-consulta">
+  <!-- Registrar consulta (dados clínicos — todos opcionais) -->
+  <dialog class="modal modal-largo" id="modal-registro">
+    <form method="dialog" id="formulario-registro" novalidate>
       <div class="modal-cabecalho">
-        <h2>Registrar consulta — <span id="paciente-nome-consulta"></span></h2>
-        <button type="button" class="modal-fechar" data-fechar="modal-consulta" aria-label="Fechar">✕</button>
+        <h2>Registrar consulta</h2>
+        <button type="button" class="modal-fechar" data-fechar="modal-registro" aria-label="Fechar">✕</button>
       </div>
       <div class="modal-corpo">
-        <input type="hidden" id="consulta-agendamento-id" />
-        <p class="texto-fraco">Todos os campos abaixo são opcionais — preencha apenas o que for pertinente para este atendimento.</p>
+        <input type="hidden" id="registro-id" />
+        <p class="resumo-consulta" id="registro-resumo"></p>
+        <p class="dica">Todos os campos são opcionais: preencha só o que foi avaliado neste atendimento. Os dados ficam criptografados.</p>
+
         <div class="linha-campos">
           <div class="campo">
-            <label for="consulta-peso">Peso (kg)</label>
-            <input type="number" step="0.1" min="0" id="consulta-peso" placeholder="Ex: 68.5" />
+            <label for="registro-peso">Peso (kg)</label>
+            <input type="text" id="registro-peso" inputmode="decimal" placeholder="Ex.: 68,5" autocomplete="off" />
           </div>
           <div class="campo">
-            <label for="consulta-altura">Altura (m)</label>
-            <input type="number" step="0.01" min="0" id="consulta-altura" placeholder="Ex: 1.70" />
+            <label for="registro-altura">Altura (m)</label>
+            <input type="text" id="registro-altura" inputmode="decimal" placeholder="Ex.: 1,70" autocomplete="off" />
           </div>
           <div class="campo">
-            <label>IMC calculado</label>
-            <input type="text" id="consulta-imc" placeholder="—" readonly />
+            <label for="registro-imc">IMC</label>
+            <output id="registro-imc" class="campo-calculado" for="registro-peso registro-altura">—</output>
           </div>
         </div>
+
         <div class="linha-campos">
           <div class="campo">
-            <label for="consulta-pressao">Pressão arterial (mmHg)</label>
-            <input type="text" id="consulta-pressao" placeholder="Ex: 120/80" />
+            <label for="registro-pressao">Pressão arterial (mmHg)</label>
+            <input type="text" id="registro-pressao" placeholder="Ex.: 120/80" maxlength="7" autocomplete="off" />
           </div>
           <div class="campo">
-            <label for="consulta-bpm">Frequência cardíaca (bpm)</label>
-            <input type="number" min="0" id="consulta-bpm" placeholder="Ex: 72" />
+            <label for="registro-fc">Frequência cardíaca (bpm)</label>
+            <input type="text" id="registro-fc" inputmode="numeric" placeholder="Ex.: 72" autocomplete="off" />
           </div>
           <div class="campo">
-            <label for="consulta-glicemia">Glicemia (mg/dL)</label>
-            <input type="number" min="0" id="consulta-glicemia" placeholder="Ex: 95" />
+            <label for="registro-glicemia">Glicemia (mg/dL)</label>
+            <input type="text" id="registro-glicemia" inputmode="decimal" placeholder="Ex.: 92" autocomplete="off" />
           </div>
         </div>
+
         <div class="linha-campos">
           <div class="campo">
-            <label for="consulta-sono">Hábitos de sono</label>
-            <select id="consulta-sono">
-              <option value="">Não avaliado</option>
-              <option value="Regular (7-9h)">Regular (7–9h por noite)</option>
-              <option value="Insuficiente (<6h)">Insuficiente (menos de 6h)</option>
+            <label for="registro-sono">Hábitos de sono</label>
+            <select id="registro-sono">
+              <option value="">Não informado</option>
+              <option value="Regular (7-9h)">Regular (7-9h)</option>
+              <option value="Insuficiente (&lt;6h)">Insuficiente (&lt;6h)</option>
               <option value="Irregular">Irregular</option>
               <option value="Com insônia">Com insônia</option>
             </select>
           </div>
           <div class="campo">
-            <label for="consulta-atividade">Atividade física</label>
-            <select id="consulta-atividade">
-              <option value="">Não avaliado</option>
+            <label for="registro-atividade">Atividade física</label>
+            <select id="registro-atividade">
+              <option value="">Não informado</option>
               <option value="Sedentário">Sedentário</option>
-              <option value="Leve (1-2x/semana)">Leve (1–2x por semana)</option>
-              <option value="Moderada (3-4x/semana)">Moderada (3–4x por semana)</option>
-              <option value="Intensa (5+/semana)">Intensa (5x ou mais por semana)</option>
+              <option value="Leve (1-2x/semana)">Leve (1-2x/semana)</option>
+              <option value="Moderada (3-4x/semana)">Moderada (3-4x/semana)</option>
+              <option value="Intensa (5+/semana)">Intensa (5+/semana)</option>
             </select>
           </div>
         </div>
+
         <div class="campo">
-          <label for="consulta-alimentacao">Alimentação</label>
-          <textarea id="consulta-alimentacao" placeholder="Observações sobre a alimentação do paciente..."></textarea>
+          <label for="registro-alimentacao">Alimentação</label>
+          <textarea id="registro-alimentacao" rows="2" maxlength="2000" placeholder="Hábitos alimentares observados"></textarea>
         </div>
         <div class="campo">
-          <label for="consulta-observacoes">Observações gerais</label>
-          <textarea id="consulta-observacoes" placeholder="Observações clínicas gerais sobre a consulta..."></textarea>
+          <label for="registro-observacoes">Observações</label>
+          <textarea id="registro-observacoes" rows="2" maxlength="2000" placeholder="Anotações do atendimento"></textarea>
         </div>
       </div>
       <div class="modal-rodape">
-        <button type="button" class="botao botao-fantasma" data-fechar="modal-consulta">Cancelar</button>
-        <button type="submit" class="botao botao-primario">Registrar consulta</button>
+        <button type="button" class="botao botao-fantasma" data-fechar="modal-registro">Cancelar</button>
+        <button type="submit" class="botao botao-primario" id="botao-salvar-registro">Registrar consulta</button>
       </div>
     </form>
   </dialog>
 
-  <dialog class="modal modal-largo" id="modal-ver-consulta">
+  <!-- Dados de uma consulta realizada -->
+  <dialog class="modal modal-largo" id="modal-detalhe">
     <div class="modal-cabecalho">
       <h2>Dados da consulta</h2>
-      <button type="button" class="modal-fechar" data-fechar="modal-ver-consulta" aria-label="Fechar">✕</button>
+      <button type="button" class="modal-fechar" data-fechar="modal-detalhe" aria-label="Fechar">✕</button>
     </div>
-    <div class="modal-corpo" id="corpo-ver-consulta"></div>
+    <div class="modal-corpo" id="detalhe-conteudo"></div>
     <div class="modal-rodape">
-      <button type="button" class="botao botao-fantasma" data-fechar="modal-ver-consulta">Fechar</button>
+      <button type="button" class="botao botao-primario" data-fechar="modal-detalhe">Fechar</button>
     </div>
   </dialog>
 

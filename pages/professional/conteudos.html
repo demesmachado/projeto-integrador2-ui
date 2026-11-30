@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Saúde Digital — Biblioteca de Conteúdos</title>
+  <title>Saúde Digital — Conteúdos</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../../css/global.css" />
@@ -17,13 +17,40 @@
       <main class="conteudo">
         <div class="cabecalho-pagina">
           <div>
-            <h1>Biblioteca de conteúdos</h1>
-            <p class="texto-suave">Cursos, livros e documentários que podem ser recomendados aos pacientes.</p>
+            <h1>Conteúdos</h1>
+            <p class="texto-suave">Biblioteca de cursos, livros, documentários e artigos para recomendar aos pacientes (na ficha de cada paciente).</p>
           </div>
           <button type="button" class="botao botao-primario" id="botao-novo-conteudo">+ Novo conteúdo</button>
         </div>
 
-        <div class="grade-conteudos" id="grade-conteudos"></div>
+        <div class="cartao">
+          <div class="barra-busca">
+            <input type="search" id="filtro-busca" placeholder="Buscar por título..." aria-label="Buscar conteúdo" />
+            <select id="filtro-tipo" aria-label="Filtrar por tipo">
+              <option value="">Todos os tipos</option>
+              <option value="documentario">Documentário</option>
+              <option value="curso">Curso</option>
+              <option value="livro">Livro</option>
+              <option value="artigo">Artigo</option>
+            </select>
+          </div>
+          <div class="wrapper-tabela">
+            <table>
+              <thead>
+                <tr>
+                  <th>Título</th>
+                  <th>Tipo</th>
+                  <th>Descrição</th>
+                  <th>Origem</th>
+                  <th style="width:230px">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="corpo-tabela-conteudos">
+                <tr><td colspan="5" class="tabela-vazia">Carregando...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </main>
     </div>
   </div>
@@ -38,7 +65,7 @@
         <input type="hidden" id="conteudo-id" />
         <div class="campo">
           <label for="conteudo-titulo">Título</label>
-          <input type="text" id="conteudo-titulo" required />
+          <input type="text" id="conteudo-titulo" maxlength="150" required />
         </div>
         <div class="campo">
           <label for="conteudo-tipo">Tipo</label>
@@ -51,16 +78,17 @@
         </div>
         <div class="campo">
           <label for="conteudo-descricao">Descrição</label>
-          <textarea id="conteudo-descricao" required></textarea>
+          <textarea id="conteudo-descricao" rows="3" maxlength="1000" required></textarea>
         </div>
         <div class="campo">
           <label for="conteudo-url">Link (opcional)</label>
-          <input type="url" id="conteudo-url" placeholder="https://..." />
+          <input type="url" id="conteudo-url" maxlength="500" placeholder="https://..." />
+          <p class="dica">Só endereços http:// ou https:// são aceitos.</p>
         </div>
       </div>
       <div class="modal-rodape">
         <button type="button" class="botao botao-fantasma" data-fechar="modal-conteudo">Cancelar</button>
-        <button type="submit" class="botao botao-primario">Salvar</button>
+        <button type="submit" class="botao botao-primario" id="botao-salvar-conteudo">Salvar</button>
       </div>
     </form>
   </dialog>

@@ -1,42 +1,88 @@
-/* organizacoes.js (superadmin) */
+/* organizacoes.js (superadmin) — /organizacoes e /administradores */
 (function () {
   const sessao = window.App.protegerPagina(['superadmin']);
   if (!sessao) return;
 
+  const corpoTabela = document.getElementById('corpo-tabela-organizacoes');
+  const COLUNAS = 4;
+  const POR_PAGINA = 10;
+
+  let termoBusca = '';
+  let filtroTipo = '';
+  let organizacoesDaPagina = [];
   let orgSelecionadaId = null;
+  let administradoresDaOrg = [];
 
-  function renderOrganizacoes() {
-    const orgs = window.DB.Organizacoes.listar();
-    const admins = window.DB.Admins.listar();
-    const corpo = document.getElementById('corpo-tabela-organizacoes');
+  const lista = window.App.criarListaPaginada({
+    referencia: document.querySelector('main .wrapper-tabela'),
+    buscar: function (pagina) {
+      return window.DB.Organizacoes.listar({ busca: termoBusca, tipo: filtroTipo, pagina: pagina, limite: POR_PAGINA });
+    },
+    aoIniciar: function () {
+      window.App.carregandoEmTabela(corpoTabela, COLUNAS);
+    },
+    aoCarregar: renderizarOrganizacoes,
+    aoFalhar: function (erro) {
+      window.App.erroEmTabela(corpoTabela, COLUNAS, erro, function () {
+        lista.recarregar();
+      });
+    }
+  });
 
-    if (orgs.length === 0) {
-      corpo.innerHTML = '<tr><td colspan="4" class="tabela-vazia">Nenhuma organização cadastrada. Clique em "Nova organização" para começar.</td></tr>';
+  function renderizarOrganizacoes(resposta) {
+    organizacoesDaPagina = resposta.itens;
+    if (organizacoesDaPagina.length === 0) {
+      corpoTabela.innerHTML = '<tr><td colspan="' + COLUNAS + '" class="tabela-vazia">' +
+        (termoBusca || filtroTipo ? 'Nenhuma organização encontrada com esses filtros.' : 'Nenhuma organização cadastrada. Clique em "Nova organização" para começar.') +
+        '</td></tr>';
       return;
     }
 
-    corpo.innerHTML = orgs
+    corpoTabela.innerHTML = organizacoesDaPagina
       .map(function (org) {
-        const qtdAdmins = admins.filter((a) => a.organizationId === org.id).length;
         return (
           '<tr>' +
           '<td>' + window.App.escaparHtml(org.nome) + '</td>' +
           '<td><span class="etiqueta etiqueta-azul">' + window.App.escaparHtml(org.tipo) + '</span></td>' +
-          '<td>' + qtdAdmins + '</td>' +
+          '<td>' + org.totais.administradores + '</td>' +
           '<td class="grupo-botoes">' +
-          '<button type="button" class="botao botao-secundario botao-pequeno" data-admins="' + org.id + '">Admins</button>' +
-          '<button type="button" class="botao botao-contorno botao-pequeno" data-editar="' + org.id + '">Editar</button>' +
-          '<button type="button" class="botao botao-perigo botao-pequeno" data-excluir="' + org.id + '">Excluir</button>' +
+          '<button type="button" class="botao botao-secundario botao-pequeno" data-admins="' + window.App.escaparHtml(org.id) + '">Admins</button>' +
+          '<button type="button" class="botao botao-contorno botao-pequeno" data-editar="' + window.App.escaparHtml(org.id) + '">Editar</button>' +
+          '<button type="button" class="botao botao-perigo botao-pequeno" data-excluir="' + window.App.escaparHtml(org.id) + '">Excluir</button>' +
           '</td>' +
           '</tr>'
         );
       })
       .join('');
 
-    corpo.querySelectorAll('[data-admins]').forEach((b) => b.addEventListener('click', () => abrirAdmins(b.dataset.admins)));
-    corpo.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', () => abrirEdicaoOrganizacao(b.dataset.editar)));
-    corpo.querySelectorAll('[data-excluir]').forEach((b) => b.addEventListener('click', () => excluirOrganizacao(b.dataset.excluir)));
+    corpoTabela.querySelectorAll('[data-admins]').forEach(function (b) {
+      b.addEventListener('click', function () { abrirAdmins(b.dataset.admins); });
+    });
+    corpoTabela.querySelectorAll('[data-editar]').forEach(function (b) {
+      b.addEventListener('click', function () { abrirEdicaoOrganizacao(b.dataset.editar); });
+    });
+    corpoTabela.querySelectorAll('[data-excluir]').forEach(function (b) {
+      b.addEventListener('click', function () { excluirOrganizacao(b.dataset.excluir, b); });
+    });
   }
+
+  function acharOrganizacao(id) {
+    return organizacoesDaPagina.find(function (o) { return o.id === id; });
+  }
+
+  // ---------- busca e filtro ----------
+
+  document.getElementById('campo-busca').addEventListener('input', window.App.debounce(function (e) {
+    termoBusca = e.target.value.trim();
+    lista.voltarAoInicio();
+  }, 350));
+
+  document.getElementById('filtro-tipo').addEventListener('change', function (e) {
+    filtroTipo = e.target.value;
+    lista.voltarAoInicio();
+  });
+
+  // ---------- organização: criar, editar, excluir ----------
 
   function abrirNovaOrganizacao() {
     document.getElementById('titulo-modal-organizacao').textContent = 'Nova organização';
@@ -47,7 +93,7 @@
   }
 
   function abrirEdicaoOrganizacao(id) {
-    const org = window.DB.Organizacoes.obter(id);
+    const org = acharOrganizacao(id);
     if (!org) return;
     document.getElementById('titulo-modal-organizacao').textContent = 'Editar organização';
     document.getElementById('organizacao-id').value = org.id;
@@ -56,21 +102,28 @@
     window.App.abrirModal('modal-organizacao');
   }
 
-  function excluirOrganizacao(id) {
-    const org = window.DB.Organizacoes.obter(id);
+  async function excluirOrganizacao(id, botao) {
+    const org = acharOrganizacao(id);
     if (!org) return;
     const confirmado = window.App.confirmarExclusao(
-      'Excluir "' + org.nome + '"? Todos os administradores, profissionais e pacientes vinculados também serão removidos.'
+      'Excluir "' + org.nome + '"? Todos os administradores, profissionais, pacientes e históricos vinculados também serão apagados. Essa ação não pode ser desfeita.'
     );
     if (!confirmado) return;
-    window.DB.Organizacoes.excluir(id);
-    window.App.toast('Organização excluída.', 'sucesso');
-    renderOrganizacoes();
+
+    await window.App.executar(botao, async function () {
+      try {
+        await window.DB.Organizacoes.excluir(id);
+        window.App.toast('Organização excluída.', 'sucesso');
+        lista.recarregar();
+      } catch (erro) {
+        window.App.tratarErro(erro, 'Não foi possível excluir a organização.');
+      }
+    });
   }
 
   document.getElementById('botao-nova-organizacao').addEventListener('click', abrirNovaOrganizacao);
 
-  document.getElementById('formulario-organizacao').addEventListener('submit', function (evento) {
+  document.getElementById('formulario-organizacao').addEventListener('submit', async function (evento) {
     evento.preventDefault();
     const id = document.getElementById('organizacao-id').value;
     const nome = document.getElementById('organizacao-nome').value.trim();
@@ -79,51 +132,74 @@
       window.App.toast('Informe o nome da organização.', 'erro');
       return;
     }
-    if (id) {
-      window.DB.Organizacoes.atualizar(id, { nome, tipo });
-      window.App.toast('Organização atualizada.', 'sucesso');
-    } else {
-      window.DB.Organizacoes.criar({ nome, tipo });
-      window.App.toast('Organização cadastrada.', 'sucesso');
-    }
-    window.App.fecharModal('modal-organizacao');
-    renderOrganizacoes();
+
+    await window.App.executar(document.getElementById('botao-salvar-organizacao'), async function () {
+      try {
+        if (id) {
+          await window.DB.Organizacoes.atualizar(id, { nome: nome, tipo: tipo });
+          window.App.toast('Organização atualizada.', 'sucesso');
+        } else {
+          await window.DB.Organizacoes.criar({ nome: nome, tipo: tipo });
+          window.App.toast('Organização cadastrada.', 'sucesso');
+        }
+        window.App.fecharModal('modal-organizacao');
+        lista.recarregar();
+      } catch (erro) {
+        window.App.tratarErro(erro, 'Não foi possível salvar a organização.');
+      }
+    });
   });
 
-  // ---------- administradores ----------
+  // ---------- administradores da organização ----------
 
-  function abrirAdmins(orgId) {
-    const org = window.DB.Organizacoes.obter(orgId);
+  const corpoAdmins = document.getElementById('corpo-tabela-admins');
+
+  async function abrirAdmins(orgId) {
+    const org = acharOrganizacao(orgId);
     if (!org) return;
     orgSelecionadaId = orgId;
     document.getElementById('nome-organizacao-admins').textContent = org.nome;
-    renderAdmins();
     window.App.abrirModal('modal-admins');
+    await carregarAdmins();
   }
 
-  function renderAdmins() {
-    const admins = window.DB.Admins.listar({ organizationId: orgSelecionadaId });
-    const corpo = document.getElementById('corpo-tabela-admins');
-    if (admins.length === 0) {
-      corpo.innerHTML = '<tr><td colspan="3" class="tabela-vazia">Nenhum administrador cadastrado para esta organização.</td></tr>';
+  async function carregarAdmins() {
+    window.App.carregandoEmTabela(corpoAdmins, 3);
+    try {
+      const resposta = await window.DB.Organizacoes.listarAdministradores(orgSelecionadaId);
+      administradoresDaOrg = resposta.itens;
+      renderizarAdmins();
+    } catch (erro) {
+      window.App.erroEmTabela(corpoAdmins, 3, erro, carregarAdmins);
+    }
+  }
+
+  function renderizarAdmins() {
+    if (administradoresDaOrg.length === 0) {
+      corpoAdmins.innerHTML = '<tr><td colspan="3" class="tabela-vazia">Nenhum administrador cadastrado para esta organização.</td></tr>';
       return;
     }
-    corpo.innerHTML = admins
-      .map(
-        (a) =>
+    corpoAdmins.innerHTML = administradoresDaOrg
+      .map(function (a) {
+        return (
           '<tr>' +
           '<td>' + window.App.escaparHtml(a.nome) + '</td>' +
           '<td>' + window.App.escaparHtml(a.email) + '</td>' +
           '<td class="grupo-botoes">' +
-          '<button type="button" class="botao botao-contorno botao-pequeno" data-editar-admin="' + a.id + '">Editar</button>' +
-          '<button type="button" class="botao botao-perigo botao-pequeno" data-excluir-admin="' + a.id + '">Excluir</button>' +
+          '<button type="button" class="botao botao-contorno botao-pequeno" data-editar-admin="' + window.App.escaparHtml(a.id) + '">Editar</button>' +
+          '<button type="button" class="botao botao-perigo botao-pequeno" data-excluir-admin="' + window.App.escaparHtml(a.id) + '">Excluir</button>' +
           '</td>' +
           '</tr>'
-      )
+        );
+      })
       .join('');
 
-    corpo.querySelectorAll('[data-editar-admin]').forEach((b) => b.addEventListener('click', () => abrirEdicaoAdmin(b.dataset.editarAdmin)));
-    corpo.querySelectorAll('[data-excluir-admin]').forEach((b) => b.addEventListener('click', () => excluirAdmin(b.dataset.excluirAdmin)));
+    corpoAdmins.querySelectorAll('[data-editar-admin]').forEach(function (b) {
+      b.addEventListener('click', function () { abrirEdicaoAdmin(b.dataset.editarAdmin); });
+    });
+    corpoAdmins.querySelectorAll('[data-excluir-admin]').forEach(function (b) {
+      b.addEventListener('click', function () { excluirAdmin(b.dataset.excluirAdmin, b); });
+    });
   }
 
   function abrirNovoAdmin() {
@@ -137,7 +213,7 @@
   }
 
   function abrirEdicaoAdmin(id) {
-    const admin = window.DB.Admins.obter(id);
+    const admin = administradoresDaOrg.find(function (a) { return a.id === id; });
     if (!admin) return;
     document.getElementById('titulo-modal-admin').textContent = 'Editar administrador';
     document.getElementById('admin-id').value = admin.id;
@@ -148,20 +224,27 @@
     window.App.abrirModal('modal-admin-form');
   }
 
-  function excluirAdmin(id) {
-    const admin = window.DB.Admins.obter(id);
+  async function excluirAdmin(id, botao) {
+    const admin = administradoresDaOrg.find(function (a) { return a.id === id; });
     if (!admin) return;
     if (!window.App.confirmarExclusao('Excluir o administrador "' + admin.nome + '"?')) return;
-    window.DB.Admins.excluir(id);
-    window.App.toast('Administrador excluído.', 'sucesso');
-    renderAdmins();
-    renderOrganizacoes();
+
+    await window.App.executar(botao, async function () {
+      try {
+        await window.DB.Administradores.excluir(id);
+        window.App.toast('Administrador excluído.', 'sucesso');
+        await carregarAdmins();
+        lista.recarregar();
+      } catch (erro) {
+        window.App.tratarErro(erro, 'Não foi possível excluir o administrador.');
+      }
+    });
   }
 
   document.getElementById('botao-novo-admin').addEventListener('click', abrirNovoAdmin);
 
   document.getElementById('botao-gerar-senha').addEventListener('click', function () {
-    document.getElementById('admin-senha').value = window.DB.gerarId().replace(/-/g, '').slice(0, 8);
+    document.getElementById('admin-senha').value = window.App.gerarSenhaAleatoria(10);
   });
 
   document.getElementById('formulario-admin').addEventListener('submit', async function (evento) {
@@ -175,27 +258,32 @@
       window.App.toast('Preencha nome e e-mail.', 'erro');
       return;
     }
-    if (!id && !senha) {
-      window.App.toast('Defina uma senha para o novo administrador.', 'erro');
+    if (!id && senha.length < 8) {
+      window.App.toast('Defina uma senha de ao menos 8 caracteres para o novo administrador.', 'erro');
+      return;
+    }
+    if (id && senha && senha.length < 8) {
+      window.App.toast('A nova senha deve ter ao menos 8 caracteres.', 'erro');
       return;
     }
 
-    if (id) {
-      await window.DB.Admins.atualizar(id, { nome, email, novaSenha: senha || undefined });
-      window.App.toast('Administrador atualizado.', 'sucesso');
-    } else {
-      const existente = window.DB.Admins.obterPorEmail(email);
-      if (existente) {
-        window.App.toast('Já existe um administrador com este e-mail.', 'erro');
-        return;
+    await window.App.executar(document.getElementById('botao-salvar-admin'), async function () {
+      try {
+        if (id) {
+          await window.DB.Administradores.atualizar(id, { nome: nome, email: email, novaSenha: senha || undefined });
+          window.App.toast('Administrador atualizado.', 'sucesso');
+        } else {
+          await window.DB.Organizacoes.criarAdministrador(orgSelecionadaId, { nome: nome, email: email, senha: senha });
+          window.App.toast('Administrador cadastrado.', 'sucesso');
+        }
+        window.App.fecharModal('modal-admin-form');
+        await carregarAdmins();
+        lista.recarregar();
+      } catch (erro) {
+        window.App.tratarErro(erro, 'Não foi possível salvar o administrador.');
       }
-      await window.DB.Admins.criar({ nome, email, senha, organizationId: orgSelecionadaId });
-      window.App.toast('Administrador cadastrado.', 'sucesso');
-    }
-    window.App.fecharModal('modal-admin-form');
-    renderAdmins();
-    renderOrganizacoes();
+    });
   });
 
-  renderOrganizacoes();
+  lista.carregar(1);
 })();

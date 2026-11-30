@@ -1,188 +1,266 @@
-/* paciente-detalhe.js (professional) */
+/* paciente-detalhe.js (professional) — ficha: perfil, evolução, consultas, notificações e recomendações (cada parte carrega e falha sozinha) */
 (function () {
   const sessao = window.App.protegerPagina(['profissional']);
   if (!sessao) return;
 
-  const params = new URLSearchParams(window.location.search);
-  const patientId = params.get('id');
-  const paciente = patientId ? window.DB.Pacientes.obter(patientId) : null;
+  const App = window.App;
+  const DB = window.DB;
+  const esc = App.escaparHtml;
+  const POR_PAGINA = 5;
 
-  if (!paciente || paciente.professionalId !== sessao.userId) {
-    window.location.href = 'pacientes.html';
+  const pacienteId = new URLSearchParams(window.location.search).get('id');
+  if (!pacienteId) {
+    window.location.replace('pacientes.html');
     return;
   }
 
-  async function renderPerfil() {
-    const sensiveis = (await window.DB.Pacientes.dadosSensiveis(paciente)) || {};
-    const idade = window.App.calcularIdade(sensiveis.dataNascimento);
-    const organizacao = paciente.organizationId ? window.DB.Organizacoes.obter(paciente.organizationId) : null;
-    document.title = 'Saúde Digital — ' + paciente.nome;
-    document.getElementById('cartao-perfil').innerHTML =
-      '<span class="avatar-inicial">' + window.App.escaparHtml(paciente.nome.slice(0, 1).toUpperCase()) + '</span>' +
-      '<div><h1>' + window.App.escaparHtml(paciente.nome) + '</h1>' +
-      '<div class="meta-paciente">' +
-      '<span>' + window.App.escaparHtml(sensiveis.sexo || '—') + '</span>' +
-      '<span>' + (idade === null ? '—' : idade + ' anos') + '</span>' +
-      '<span>' + window.App.escaparHtml(sensiveis.email || '—') + '</span>' +
-      (organizacao ? '<span>' + window.App.escaparHtml(organizacao.nome) + '</span>' : '') +
-      '</div></div>';
+  function definirContagem(aba, total) {
+    const el = document.getElementById('contagem-' + aba);
+    if (el) el.textContent = '(' + total + ')';
   }
 
-  async function renderHistorico() {
-    const consultas = window.DB.Agenda.listar({ patientId: paciente.id }).filter((a) => a.status === 'realizada');
-    const container = document.getElementById('lista-historico');
-    if (consultas.length === 0) {
-      container.innerHTML = '<p class="vazio">Nenhuma consulta realizada ainda.</p>';
-      return;
+  // ---------- abas ----------
+
+  document.querySelectorAll('[data-aba]').forEach(function (botao) {
+    botao.addEventListener('click', function () {
+      document.querySelectorAll('[data-aba]').forEach(function (b) {
+        const ativa = b === botao;
+        b.classList.toggle('aba-ativa', ativa);
+        b.setAttribute('aria-selected', ativa ? 'true' : 'false');
+      });
+      document.querySelectorAll('[data-painel]').forEach(function (painel) {
+        painel.hidden = painel.dataset.painel !== botao.dataset.aba;
+      });
+    });
+  });
+
+  // ---------- perfil ----------
+
+  async function carregarPerfil() {
+    try {
+      const p = await DB.Pacientes.obter(pacienteId);
+      document.getElementById('paciente-nome').textContent = p.nome;
+      document.getElementById('paciente-resumo').textContent = [
+        p.sexo,
+        p.idade === null || p.idade === undefined ? null : p.idade + ' anos',
+        p.email
+      ].filter(Boolean).join(' · ');
+      document.title = 'Saúde Digital — ' + p.nome;
+      document.getElementById('botao-notificar').href = 'notificacoes.html?paciente=' + encodeURIComponent(p.id) + '&novo=1';
+      document.getElementById('link-gerenciar-notificacoes').href = 'notificacoes.html?paciente=' + encodeURIComponent(p.id);
+      return true;
+    } catch (erro) {
+      App.tratarErro(erro, 'Não foi possível carregar o paciente.');
+      document.getElementById('paciente-nome').textContent = 'Paciente indisponível';
+      if (erro && (erro.status === 404 || erro.status === 403)) {
+        setTimeout(function () { window.location.replace('pacientes.html'); }, 1500);
+      }
+      return false;
     }
-
-    const itens = await Promise.all(
-      consultas
-        .slice()
-        .reverse()
-        .map(async function (a) {
-          const dados = (await window.DB.Agenda.dadosClinicos(a)) || {};
-          const chips = [];
-          if (dados.peso) chips.push('Peso: ' + dados.peso + ' kg');
-          if (dados.altura) chips.push('Altura: ' + dados.altura + ' m');
-          if (dados.imc) chips.push('IMC: ' + dados.imc);
-          if (dados.pressaoArterial) chips.push('PA: ' + dados.pressaoArterial + ' mmHg');
-          if (dados.frequenciaCardiaca) chips.push('FC: ' + dados.frequenciaCardiaca + ' bpm');
-          if (dados.glicemia) chips.push('Glicemia: ' + dados.glicemia + ' mg/dL');
-          if (dados.habitosSono) chips.push('Sono: ' + dados.habitosSono);
-          if (dados.atividadeFisica) chips.push('Atividade: ' + dados.atividadeFisica);
-
-          return (
-            '<div class="item-historico">' +
-            '<div class="cabecalho-item"><strong>' + window.App.formatarData(a.data) + ' às ' + a.hora + '</strong></div>' +
-            (chips.length
-              ? '<div class="chips-dados">' + chips.map((c) => '<span class="chip-dado">' + window.App.escaparHtml(c) + '</span>').join('') + '</div>'
-              : '<p class="texto-fraco">Nenhum dado clínico registrado nesta consulta.</p>') +
-            (dados.alimentacao ? '<p class="texto-pequeno"><strong>Alimentação:</strong> ' + window.App.escaparHtml(dados.alimentacao) + '</p>' : '') +
-            (dados.observacoes ? '<p class="texto-pequeno"><strong>Observações:</strong> ' + window.App.escaparHtml(dados.observacoes) + '</p>' : '') +
-            '</div>'
-          );
-        })
-    );
-
-    container.innerHTML = itens.join('');
   }
 
-  async function renderEvolucao() {
-    const evolucoes = window.DB.Evolucoes.listar({ patientId: paciente.id });
-    const container = document.getElementById('lista-evolucao');
-    if (evolucoes.length === 0) {
-      container.innerHTML = '<p class="vazio">Nenhuma evolução registrada ainda.</p>';
-      return;
-    }
-    const itens = await Promise.all(
-      evolucoes.map(async function (ev) {
-        const dados = await window.DB.Evolucoes.dados(ev);
-        if (!dados) return '';
-        return (
-          '<div class="item-evolucao">' +
-          '<div class="cabecalho-item"><span class="etiqueta ' + window.App.classePorIndicador(dados.indicadorBemEstar) + '">' +
-          dados.indicadorBemEstar + '</span><span class="texto-fraco">' + window.App.formatarDataHora(ev.criadoEm) + '</span></div>' +
-          '<p>' + window.App.escaparHtml(dados.texto) + '</p></div>'
-        );
-      })
-    );
-    container.innerHTML = itens.join('');
-  }
+  // ---------- evolução ----------
+
+  const caixaEvolucao = document.getElementById('lista-evolucao');
+  const listaEvolucao = App.criarListaPaginada({
+    referencia: caixaEvolucao,
+    buscar: function (pagina) { return DB.Pacientes.evolucoes(pacienteId, { pagina: pagina, limite: POR_PAGINA }); },
+    aoIniciar: function () { caixaEvolucao.innerHTML = '<div class="vazio">Carregando...</div>'; },
+    aoCarregar: function (r) {
+      definirContagem('evolucao', r.total);
+      caixaEvolucao.innerHTML = r.itens.length === 0
+        ? '<div class="vazio">Nenhuma evolução registrada ainda.</div>'
+        : r.itens.map(function (e) {
+            return '<div class="item-linha"><div class="item-topo">' +
+              '<span class="etiqueta ' + App.classePorIndicador(e.indicadorBemEstar) + '">' + esc(e.indicadorBemEstar) + '</span>' +
+              '<span class="texto-fraco">' + App.formatarDataHora(e.criadoEm) + (e.profissional ? ' · ' + esc(e.profissional.nome) : '') + '</span></div>' +
+              '<p>' + esc(e.texto) + '</p></div>';
+          }).join('');
+    },
+    aoFalhar: function (erro) { App.erroEmBloco(caixaEvolucao, erro, function () { listaEvolucao.recarregar(); }); }
+  });
 
   document.getElementById('formulario-evolucao').addEventListener('submit', async function (evento) {
     evento.preventDefault();
-    const indicador = document.getElementById('evolucao-indicador').value;
-    const texto = document.getElementById('evolucao-texto').value.trim();
-    if (!texto) {
-      window.App.toast('Escreva uma nota de evolução.', 'erro');
+    const dados = {
+      indicadorBemEstar: document.getElementById('evolucao-indicador').value,
+      texto: document.getElementById('evolucao-texto').value.trim()
+    };
+    if (!dados.texto) {
+      App.toast('Escreva a nota de evolução.', 'erro');
       return;
     }
-    await window.DB.Evolucoes.criar({ patientId: paciente.id, professionalId: sessao.userId, texto, indicadorBemEstar: indicador });
-    document.getElementById('evolucao-texto').value = '';
-    window.App.toast('Evolução registrada.', 'sucesso');
-    renderEvolucao();
+    await App.executar(document.getElementById('botao-salvar-evolucao'), async function () {
+      try {
+        await DB.Pacientes.criarEvolucao(pacienteId, dados);
+        document.getElementById('evolucao-texto').value = '';
+        App.toast('Evolução registrada.', 'sucesso');
+        listaEvolucao.voltarAoInicio();
+      } catch (erro) {
+        App.tratarErro(erro, 'Não foi possível registrar a evolução.');
+      }
+    });
   });
 
-  function renderNotificacoes() {
-    const notifs = window.DB.Notificacoes.listar({ patientId: paciente.id }).slice(0, 5);
-    const container = document.getElementById('lista-notificacoes-paciente');
-    if (notifs.length === 0) {
-      container.innerHTML = '<p class="texto-fraco">Nenhuma notificação enviada a este paciente.</p>';
-      return;
-    }
-    container.innerHTML = notifs
-      .map(
-        (n) =>
-          '<div class="notificacao-mini"><strong>' + window.App.escaparHtml(n.titulo) + '</strong><br>' +
-          '<span class="texto-fraco">' + window.App.formatarDataHora(n.criadoEm) + '</span></div>'
-      )
-      .join('');
-  }
+  // ---------- consultas realizadas (com dados clínicos) ----------
 
-  document.getElementById('link-nova-notificacao').addEventListener('click', function (evento) {
-    evento.preventDefault();
-    window.location.href = 'notificacoes.html?patientId=' + paciente.id;
+  const corpoConsultas = document.getElementById('corpo-consultas');
+  let consultas = [];
+  const listaConsultas = App.criarListaPaginada({
+    referencia: document.getElementById('caixa-consultas'),
+    buscar: function (pagina) { return DB.Pacientes.historico(pacienteId, { pagina: pagina, limite: POR_PAGINA }); },
+    aoIniciar: function () { App.carregandoEmTabela(corpoConsultas, 8); },
+    aoCarregar: function (r) {
+      consultas = r.itens;
+      definirContagem('consultas', r.total);
+      if (consultas.length === 0) {
+        corpoConsultas.innerHTML = '<tr><td colspan="8" class="tabela-vazia">Nenhuma consulta realizada ainda.</td></tr>';
+        return;
+      }
+      corpoConsultas.innerHTML = consultas.map(function (c, i) {
+        const d = c.dadosClinicos || {};
+        const vazio = '<span class="texto-fraco">—</span>';
+        return '<tr><td>' + App.formatarData(c.data) + '</td><td>' + esc(c.hora) + '</td>' +
+          '<td>' + (d.peso === null || d.peso === undefined ? vazio : esc(App.formatarNumero(d.peso)) + ' kg') + '</td>' +
+          '<td>' + (d.imc === null || d.imc === undefined ? vazio : esc(App.formatarNumero(d.imc))) + '</td>' +
+          '<td>' + (d.pressaoArterial ? esc(d.pressaoArterial) : vazio) + '</td>' +
+          '<td>' + App.valorComIndicador(d.frequenciaCardiaca, 'bpm', d.frequenciaCardiacaClassificacao) + '</td>' +
+          '<td>' + App.valorComIndicador(d.glicemia, 'mg/dL', d.glicemiaClassificacao) + '</td>' +
+          '<td><button type="button" class="botao botao-contorno botao-pequeno" data-detalhe="' + i + '">Detalhes</button></td></tr>';
+      }).join('');
+    },
+    aoFalhar: function (erro) { App.erroEmTabela(corpoConsultas, 8, erro, function () { listaConsultas.recarregar(); }); }
+  });
+
+  corpoConsultas.addEventListener('click', function (evento) {
+    const alvo = evento.target.closest('[data-detalhe]');
+    const c = alvo && consultas[Number(alvo.dataset.detalhe)];
+    if (!c) return;
+    document.getElementById('detalhe-consulta').innerHTML =
+      '<p class="resumo-consulta">' + App.formatarData(c.data) + ' às ' + esc(c.hora) + '</p>' + App.htmlDadosClinicos(c.dadosClinicos);
+    App.abrirModal('modal-consulta');
+  });
+
+  // ---------- notificações enviadas a este paciente ----------
+
+  const caixaNotificacoes = document.getElementById('lista-notificacoes');
+  const listaNotificacoes = App.criarListaPaginada({
+    referencia: caixaNotificacoes,
+    buscar: function (pagina) { return DB.Notificacoes.enviadas({ pacienteId: pacienteId, pagina: pagina, limite: POR_PAGINA }); },
+    aoIniciar: function () { caixaNotificacoes.innerHTML = '<div class="vazio">Carregando...</div>'; },
+    aoCarregar: function (r) {
+      definirContagem('notificacoes', r.total);
+      caixaNotificacoes.innerHTML = r.itens.length === 0
+        ? '<div class="vazio">Nenhuma notificação enviada a este paciente.</div>'
+        : r.itens.map(function (n) {
+            const tipo = App.infoTipoNotificacao(n.tipo);
+            return '<div class="item-linha"><div class="item-topo">' +
+              '<span class="etiqueta ' + tipo.classe + '">' + tipo.icone + ' ' + esc(tipo.rotulo) + '</span>' +
+              '<span class="texto-fraco">' + App.formatarDataHora(n.criadoEm) + ' · ' + (n.lida ? 'Lida' : 'Não lida') + '</span></div>' +
+              '<strong>' + esc(n.titulo) + '</strong><p>' + esc(n.mensagem) + '</p></div>';
+          }).join('');
+    },
+    aoFalhar: function (erro) { App.erroEmBloco(caixaNotificacoes, erro, function () { listaNotificacoes.recarregar(); }); }
   });
 
   // ---------- conteúdos recomendados ----------
 
-  function popularSeletorConteudo() {
-    const todos = window.DB.Conteudos.listar();
-    const jaRecomendados = window.DB.Recomendacoes.listar({ patientId: paciente.id }).map((r) => r.contentId);
-    const disponiveis = todos.filter((c) => jaRecomendados.indexOf(c.id) === -1);
-    const seletor = document.getElementById('seletor-conteudo');
-    const botao = document.getElementById('botao-recomendar');
-    if (disponiveis.length === 0) {
-      seletor.innerHTML = '<option value="">Todos os conteúdos já foram recomendados</option>';
-      botao.disabled = true;
-    } else {
-      seletor.innerHTML = disponiveis.map((c) => '<option value="' + c.id + '">' + window.App.escaparHtml(c.titulo) + '</option>').join('');
-      botao.disabled = false;
-    }
-  }
-
-  function renderRecomendacoes() {
-    const recs = window.DB.Recomendacoes.listar({ patientId: paciente.id });
-    const container = document.getElementById('lista-recomendacoes');
-    if (recs.length === 0) {
-      container.innerHTML = '<p class="texto-fraco">Nenhum conteúdo recomendado ainda.</p>';
-      return;
-    }
-    container.innerHTML = recs
-      .map(function (r) {
-        const conteudo = window.DB.Conteudos.obter(r.contentId);
-        if (!conteudo) return '';
-        return (
-          '<div class="item-recomendacao"><span>' + window.App.escaparHtml(conteudo.titulo) + '</span>' +
-          '<button type="button" class="botao botao-perigo botao-pequeno" data-remover-rec="' + r.id + '">Remover</button></div>'
-        );
-      })
-      .join('');
-
-    container.querySelectorAll('[data-remover-rec]').forEach((b) =>
-      b.addEventListener('click', function () {
-        window.DB.Recomendacoes.excluir(b.dataset.removerRec);
-        window.App.toast('Recomendação removida.', 'info');
-        renderRecomendacoes();
-        popularSeletorConteudo();
-      })
-    );
-  }
-
-  document.getElementById('botao-recomendar').addEventListener('click', function () {
-    const contentId = document.getElementById('seletor-conteudo').value;
-    if (!contentId) return;
-    window.DB.Recomendacoes.criar({ contentId, patientId: paciente.id, professionalId: sessao.userId });
-    window.App.toast('Conteúdo recomendado ao paciente.', 'sucesso');
-    renderRecomendacoes();
-    popularSeletorConteudo();
+  const caixaRecomendacoes = document.getElementById('lista-recomendacoes');
+  let recomendacoes = [];
+  const listaRecomendacoes = App.criarListaPaginada({
+    referencia: caixaRecomendacoes,
+    buscar: function (pagina) { return DB.Pacientes.recomendacoes(pacienteId, { pagina: pagina, limite: POR_PAGINA }); },
+    aoIniciar: function () { caixaRecomendacoes.innerHTML = '<div class="vazio">Carregando...</div>'; },
+    aoCarregar: function (r) {
+      recomendacoes = r.itens;
+      definirContagem('conteudos', r.total);
+      caixaRecomendacoes.innerHTML = recomendacoes.length === 0
+        ? '<div class="vazio">Nenhum conteúdo recomendado a este paciente ainda.</div>'
+        : recomendacoes.map(function (rec) {
+            const c = rec.conteudo;
+            const tipo = App.infoTipoConteudo(c.tipo);
+            const link = App.urlSegura(c.url);
+            const titulo = link
+              ? '<a href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">' + esc(c.titulo) + '</a>'
+              : '<strong>' + esc(c.titulo) + '</strong>';
+            return '<div class="item-linha"><div class="item-topo">' +
+              '<span class="etiqueta etiqueta-azul">' + tipo.icone + ' ' + esc(tipo.rotulo) + '</span>' + titulo +
+              '<button type="button" class="botao botao-perigo botao-pequeno empurrar" data-remover="' + esc(rec.id) + '">Remover</button></div>' +
+              '<p>' + esc(c.descricao) + '</p>' +
+              '<span class="texto-fraco texto-pequeno">Recomendado em ' + App.formatarDataHora(rec.criadoEm) + (rec.recomendadoPor ? ' por ' + esc(rec.recomendadoPor.nome) : '') + '</span></div>';
+          }).join('');
+    },
+    aoFalhar: function (erro) { App.erroEmBloco(caixaRecomendacoes, erro, function () { listaRecomendacoes.recarregar(); }); }
   });
 
-  renderPerfil();
-  renderHistorico();
-  renderEvolucao();
-  renderNotificacoes();
-  popularSeletorConteudo();
-  renderRecomendacoes();
+  caixaRecomendacoes.addEventListener('click', async function (evento) {
+    const alvo = evento.target.closest('[data-remover]');
+    if (!alvo) return;
+    const rec = recomendacoes.find(function (r) { return r.id === alvo.dataset.remover; });
+    if (!rec || !App.confirmarExclusao('Remover a recomendação "' + rec.conteudo.titulo + '" deste paciente?')) return;
+    await App.executar(alvo, async function () {
+      try {
+        await DB.Pacientes.removerRecomendacao(pacienteId, rec.id);
+        App.toast('Recomendação removida.', 'sucesso');
+        listaRecomendacoes.recarregar();
+      } catch (erro) {
+        App.tratarErro(erro, 'Não foi possível remover a recomendação.');
+        if (erro && erro.status === 404) listaRecomendacoes.recarregar();
+      }
+    });
+  });
+
+  const seletorConteudo = document.getElementById('recomendar-conteudo');
+
+  document.getElementById('botao-recomendar').addEventListener('click', async function (evento) {
+    await App.executar(evento.currentTarget, async function () {
+      try {
+        const resultados = await Promise.all([DB.Conteudos.listarTodos(), DB.Pacientes.todasAsRecomendacoes(pacienteId)]);
+        const jaUsados = new Set(resultados[1].map(function (r) { return r.conteudo.id; }));
+        const livres = resultados[0].filter(function (c) { return !jaUsados.has(c.id); });
+        if (livres.length === 0) {
+          App.toast('Não há conteúdos novos para recomendar: todos da biblioteca já foram recomendados a este paciente.', 'info');
+          return;
+        }
+        seletorConteudo.innerHTML = '<option value="">Selecione um conteúdo</option>' + livres.map(function (c) {
+          return '<option value="' + esc(c.id) + '">' + esc(App.infoTipoConteudo(c.tipo).rotulo) + ' — ' + esc(c.titulo) + '</option>';
+        }).join('');
+        App.abrirModal('modal-recomendar');
+      } catch (erro) {
+        App.tratarErro(erro, 'Não foi possível carregar a biblioteca de conteúdos.');
+      }
+    });
+  });
+
+  document.getElementById('formulario-recomendar').addEventListener('submit', async function (evento) {
+    evento.preventDefault();
+    if (!seletorConteudo.value) {
+      App.toast('Selecione o conteúdo a recomendar.', 'erro');
+      return;
+    }
+    await App.executar(document.getElementById('botao-salvar-recomendacao'), async function () {
+      try {
+        await DB.Pacientes.recomendar(pacienteId, seletorConteudo.value);
+        App.fecharModal('modal-recomendar');
+        App.toast('Conteúdo recomendado.', 'sucesso');
+        listaRecomendacoes.voltarAoInicio();
+      } catch (erro) {
+        App.tratarErro(erro, 'Não foi possível recomendar o conteúdo.');
+        if (erro && erro.status === 409) {
+          App.fecharModal('modal-recomendar');
+          listaRecomendacoes.recarregar();
+        }
+      }
+    });
+  });
+
+  // ---------- início: perfil primeiro; se o paciente existe, as quatro partes carregam em paralelo ----------
+
+  carregarPerfil().then(function (ok) {
+    if (!ok) return;
+    listaEvolucao.carregar(1);
+    listaConsultas.carregar(1);
+    listaNotificacoes.carregar(1);
+    listaRecomendacoes.carregar(1);
+  });
 })();

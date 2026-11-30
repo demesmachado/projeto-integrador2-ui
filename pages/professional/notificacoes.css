@@ -1,5 +1,26 @@
 /* notificacoes.css (professional) */
 
 #corpo-tabela-notificacoes td:first-child {
+  white-space: nowrap;
+}
+
+.notificacao-titulo {
   font-weight: 500;
+}
+
+/* mensagem longa: no máximo 2 linhas na tabela (o texto completo aparece ao passar o mouse e no modal de edição) */
+.notificacao-texto {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--cor-texto-suave);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+#corpo-tabela-notificacoes td:nth-child(4) {
+  min-width: 240px;
 }

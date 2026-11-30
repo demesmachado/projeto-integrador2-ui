@@ -1,4 +1,4 @@
-/* pacientes.js (admin) */
+/* pacientes.js (admin) — /pacientes e /profissionais (para o seletor de responsável) */
 (function () {
   const sessao = window.App.protegerPagina(['admin']);
   if (!sessao) return;
@@ -6,172 +6,202 @@
   const form = document.getElementById('formulario-paciente');
   const modal = document.getElementById('modal-paciente');
   const seletorProfissional = document.getElementById('paciente-profissional');
+  const corpoTabela = document.getElementById('corpo-tabela-pacientes');
+  const COLUNAS = 5;
+  const POR_PAGINA = 10;
+
   let termoBusca = '';
-  let criacaoConcluidaId = null;
+  let pacientesDaPagina = [];
 
-  function popularProfissionais() {
-    const profissionais = window.DB.Profissionais.listar({ organizationId: sessao.organizationId });
-    seletorProfissional.innerHTML =
-      '<option value="">Sem vínculo definido</option>' +
-      profissionais.map((p) => '<option value="' + p.id + '">' + window.App.escaparHtml(p.nome) + '</option>').join('');
-  }
+  const lista = window.App.criarListaPaginada({
+    referencia: document.querySelector('main .wrapper-tabela'),
+    buscar: function (pagina) {
+      return window.DB.Pacientes.listar({ busca: termoBusca, pagina: pagina, limite: POR_PAGINA });
+    },
+    aoIniciar: function () {
+      window.App.carregandoEmTabela(corpoTabela, COLUNAS);
+    },
+    aoCarregar: renderizar,
+    aoFalhar: function (erro) {
+      window.App.erroEmTabela(corpoTabela, COLUNAS, erro, function () {
+        lista.recarregar();
+      });
+    }
+  });
 
-  function nomeProfissional(id) {
-    if (!id) return '<span class="texto-fraco">Não vinculado</span>';
-    const p = window.DB.Profissionais.obter(id);
-    return p ? window.App.escaparHtml(p.nome) : '<span class="texto-fraco">Não vinculado</span>';
-  }
-
-  async function render() {
-    const todos = window.DB.Pacientes.listar({ organizationId: sessao.organizationId });
-    const alvo = termoBusca.toLowerCase();
-    const filtrados = todos.filter((p) => !alvo || p.nome.toLowerCase().includes(alvo));
-
-    const corpo = document.getElementById('corpo-tabela-pacientes');
-    if (filtrados.length === 0) {
-      corpo.innerHTML = '<tr><td colspan="5" class="tabela-vazia">Nenhum paciente encontrado.</td></tr>';
+  function renderizar(resposta) {
+    pacientesDaPagina = resposta.itens;
+    if (pacientesDaPagina.length === 0) {
+      corpoTabela.innerHTML = '<tr><td colspan="' + COLUNAS + '" class="tabela-vazia">' +
+        (termoBusca ? 'Nenhum paciente encontrado.' : 'Nenhum paciente cadastrado ainda. Clique em "Novo paciente".') + '</td></tr>';
       return;
     }
 
-    const linhas = await Promise.all(
-      filtrados.map(async function (p) {
-        const sensiveis = await window.DB.Pacientes.dadosSensiveis(p);
-        const idade = sensiveis ? window.App.calcularIdade(sensiveis.dataNascimento) : null;
+    corpoTabela.innerHTML = pacientesDaPagina
+      .map(function (p) {
+        const id = window.App.escaparHtml(p.id);
         return (
           '<tr>' +
           '<td>' + window.App.escaparHtml(p.nome) + '</td>' +
-          '<td>' + window.App.escaparHtml(sensiveis ? sensiveis.sexo : '—') + '</td>' +
-          '<td>' + (idade === null ? '—' : idade + ' anos') + '</td>' +
-          '<td>' + nomeProfissional(p.professionalId) + '</td>' +
+          '<td>' + window.App.escaparHtml(p.sexo) + '</td>' +
+          '<td>' + (p.idade === null || p.idade === undefined ? '—' : p.idade + ' anos') + '</td>' +
+          '<td>' + (p.profissional ? window.App.escaparHtml(p.profissional.nome) : '<span class="texto-fraco">Não vinculado</span>') + '</td>' +
           '<td class="grupo-botoes">' +
-          '<button type="button" class="botao botao-contorno botao-pequeno" data-editar="' + p.id + '">Editar</button>' +
-          '<button type="button" class="botao botao-perigo botao-pequeno" data-excluir="' + p.id + '">Excluir</button>' +
+          '<button type="button" class="botao botao-contorno botao-pequeno" data-editar="' + id + '">Editar</button>' +
+          '<button type="button" class="botao botao-secundario botao-pequeno" data-senha="' + id + '">Nova senha</button>' +
+          '<button type="button" class="botao botao-perigo botao-pequeno" data-excluir="' + id + '">Excluir</button>' +
           '</td>' +
           '</tr>'
         );
       })
-    );
+      .join('');
 
-    corpo.innerHTML = linhas.join('');
-    corpo.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', () => abrirEdicao(b.dataset.editar)));
-    corpo.querySelectorAll('[data-excluir]').forEach((b) => b.addEventListener('click', () => excluir(b.dataset.excluir)));
-  }
-
-  function definirCamposDesabilitados(desabilitado) {
-    form.querySelectorAll('input, select').forEach((el) => {
-      el.disabled = desabilitado;
+    corpoTabela.querySelectorAll('[data-editar]').forEach(function (b) {
+      b.addEventListener('click', function () { abrirEdicao(b.dataset.editar); });
+    });
+    corpoTabela.querySelectorAll('[data-senha]').forEach(function (b) {
+      b.addEventListener('click', function () { redefinirSenha(b.dataset.senha, b); });
+    });
+    corpoTabela.querySelectorAll('[data-excluir]').forEach(function (b) {
+      b.addEventListener('click', function () { excluir(b.dataset.excluir, b); });
     });
   }
 
-  function abrirNovo() {
+  function achar(id) {
+    return pacientesDaPagina.find(function (p) { return p.id === id; });
+  }
+
+  // ---------- seletor de profissional responsável ----------
+
+  async function popularProfissionais() {
+    try {
+      const profissionais = await window.DB.Profissionais.listarTodos();
+      seletorProfissional.innerHTML =
+        '<option value="">Sem vínculo definido</option>' +
+        profissionais
+          .map(function (p) {
+            return '<option value="' + window.App.escaparHtml(p.id) + '">' + window.App.escaparHtml(p.nome) + (p.ativo ? '' : ' (inativo)') + '</option>';
+          })
+          .join('');
+    } catch (erro) {
+      window.App.tratarErro(erro, 'Não foi possível carregar a lista de profissionais.');
+    }
+  }
+
+  // ---------- formulário ----------
+
+  async function abrirNovo() {
     form.reset();
     document.getElementById('paciente-id').value = '';
     document.getElementById('titulo-modal-paciente').textContent = 'Novo paciente';
-    document.getElementById('area-senha-gerada').innerHTML = '';
-    popularProfissionais();
-    definirCamposDesabilitados(false);
-    form.querySelector('button[type=submit]').textContent = 'Salvar';
-    criacaoConcluidaId = null;
+    await popularProfissionais();
     window.App.abrirModal('modal-paciente');
   }
 
   async function abrirEdicao(id) {
-    const p = window.DB.Pacientes.obter(id);
+    const p = achar(id);
     if (!p) return;
-    const sensiveis = (await window.DB.Pacientes.dadosSensiveis(p)) || {};
     document.getElementById('titulo-modal-paciente').textContent = 'Editar paciente';
     document.getElementById('paciente-id').value = p.id;
     document.getElementById('paciente-nome').value = p.nome;
-    document.getElementById('paciente-sexo').value = sensiveis.sexo || 'Feminino';
-    document.getElementById('paciente-nascimento').value = sensiveis.dataNascimento || '';
-    document.getElementById('paciente-email').value = sensiveis.email || '';
-    document.getElementById('area-senha-gerada').innerHTML = '';
-    popularProfissionais();
-    seletorProfissional.value = p.professionalId || '';
-    definirCamposDesabilitados(false);
-    form.querySelector('button[type=submit]').textContent = 'Salvar';
-    criacaoConcluidaId = null;
+    document.getElementById('paciente-sexo').value = p.sexo;
+    document.getElementById('paciente-nascimento').value = p.dataNascimento;
+    document.getElementById('paciente-email').value = p.email;
+    await popularProfissionais();
+    seletorProfissional.value = p.profissional ? p.profissional.id : '';
     window.App.abrirModal('modal-paciente');
-  }
-
-  function excluir(id) {
-    const p = window.DB.Pacientes.obter(id);
-    if (!p) return;
-    if (!window.App.confirmarExclusao('Excluir o paciente "' + p.nome + '"? Todo o histórico de consultas e evolução será removido.')) return;
-    window.DB.Pacientes.excluir(id);
-    window.App.toast('Paciente excluído.', 'sucesso');
-    render();
   }
 
   document.getElementById('botao-novo-paciente').addEventListener('click', abrirNovo);
 
-  document.getElementById('campo-busca').addEventListener('input', function (e) {
-    termoBusca = e.target.value;
-    render();
-  });
+  document.getElementById('campo-busca').addEventListener('input', window.App.debounce(function (e) {
+    termoBusca = e.target.value.trim();
+    lista.voltarAoInicio();
+  }, 350));
 
   modal.addEventListener('close', function () {
     form.reset();
-    document.getElementById('area-senha-gerada').innerHTML = '';
-    definirCamposDesabilitados(false);
-    criacaoConcluidaId = null;
   });
 
   form.addEventListener('submit', async function (evento) {
     evento.preventDefault();
 
-    if (criacaoConcluidaId) {
-      window.App.fecharModal('modal-paciente');
-      render();
-      return;
-    }
-
     const id = document.getElementById('paciente-id').value;
-    const nome = document.getElementById('paciente-nome').value.trim();
-    const sexo = document.getElementById('paciente-sexo').value;
-    const dataNascimento = document.getElementById('paciente-nascimento').value;
-    const email = document.getElementById('paciente-email').value.trim();
-    const professionalId = seletorProfissional.value || null;
+    const dados = {
+      nome: document.getElementById('paciente-nome').value.trim(),
+      sexo: document.getElementById('paciente-sexo').value,
+      dataNascimento: document.getElementById('paciente-nascimento').value,
+      email: document.getElementById('paciente-email').value.trim(),
+      // vazio = sem responsável: no cadastro é omitido; na edição, null remove o vínculo
+      profissionalId: seletorProfissional.value || null
+    };
 
-    if (!nome || !dataNascimento || !email) {
+    if (!dados.nome || !dados.dataNascimento || !dados.email) {
       window.App.toast('Preencha nome, data de nascimento e e-mail.', 'erro');
       return;
     }
 
-    if (id) {
-      await window.DB.Pacientes.atualizar(id, { nome, sexo, dataNascimento, email, professionalId });
-      window.App.toast('Paciente atualizado.', 'sucesso');
-      window.App.fecharModal('modal-paciente');
-      render();
-      return;
-    }
+    await window.App.executar(document.getElementById('botao-salvar-paciente'), async function () {
+      try {
+        if (id) {
+          await window.DB.Pacientes.atualizar(id, dados);
+          window.App.fecharModal('modal-paciente');
+          window.App.toast('Paciente atualizado.', 'sucesso');
+          lista.recarregar();
+          return;
+        }
 
-    const existente = await window.DB.Pacientes.obterPorEmail(email);
-    if (existente) {
-      window.App.toast('Já existe um paciente com este e-mail.', 'erro');
-      return;
-    }
-
-    const resultado = await window.DB.Pacientes.criar({
-      nome,
-      sexo,
-      dataNascimento,
-      email,
-      organizationId: sessao.organizationId,
-      professionalId,
-      criadoPor: sessao.userId
+        const resultado = await window.DB.Pacientes.criar(dados);
+        window.App.fecharModal('modal-paciente');
+        window.App.toast('Paciente cadastrado.', 'sucesso');
+        lista.recarregar();
+        window.App.mostrarSenhaGerada({
+          titulo: 'Paciente cadastrado',
+          descricao: resultado.paciente.nome + ' já pode entrar com o e-mail cadastrado e a senha abaixo. Ela deve ser trocada no primeiro acesso.',
+          senha: resultado.senhaGerada
+        });
+      } catch (erro) {
+        window.App.tratarErro(erro, 'Não foi possível salvar o paciente.');
+      }
     });
-
-    document.getElementById('area-senha-gerada').innerHTML =
-      '<div class="senha-gerada-caixa">Paciente cadastrado! Senha de acesso gerada: <strong>' +
-      resultado.senhaGerada +
-      '</strong><br><span class="texto-fraco">Anote e repasse essa senha ao paciente — ela não será exibida novamente.</span></div>';
-    definirCamposDesabilitados(true);
-    form.querySelector('button[type=submit]').textContent = 'Concluir';
-    criacaoConcluidaId = resultado.paciente.id;
-    window.App.toast('Paciente cadastrado.', 'sucesso');
-    render();
   });
 
-  render();
+  // ---------- nova senha e exclusão ----------
+
+  async function redefinirSenha(id, botao) {
+    const p = achar(id);
+    if (!p) return;
+    if (!window.App.confirmarAcao('Gerar uma nova senha para ' + p.nome + '? A senha atual deixa de valer e as sessões abertas serão encerradas.')) return;
+
+    await window.App.executar(botao, async function () {
+      try {
+        const resultado = await window.DB.Pacientes.redefinirSenha(id);
+        window.App.mostrarSenhaGerada({
+          titulo: 'Nova senha gerada',
+          descricao: 'Nova senha de acesso de ' + p.nome + '.',
+          senha: resultado.senhaGerada
+        });
+      } catch (erro) {
+        window.App.tratarErro(erro, 'Não foi possível gerar a nova senha.');
+      }
+    });
+  }
+
+  async function excluir(id, botao) {
+    const p = achar(id);
+    if (!p) return;
+    if (!window.App.confirmarExclusao('Excluir o paciente "' + p.nome + '"? Todo o histórico de consultas, evolução, notificações e recomendações será removido.')) return;
+
+    await window.App.executar(botao, async function () {
+      try {
+        await window.DB.Pacientes.excluir(id);
+        window.App.toast('Paciente excluído.', 'sucesso');
+        lista.recarregar();
+      } catch (erro) {
+        window.App.tratarErro(erro, 'Não foi possível excluir o paciente.');
+      }
+    });
+  }
+
+  lista.carregar(1);
 })();
