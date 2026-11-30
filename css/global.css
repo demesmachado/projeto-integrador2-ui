@@ -650,6 +650,136 @@ dialog.modal::backdrop {
   .painel-flex { grid-template-columns: 1fr; }
 }
 
+/* ---------- mensagens dentro de formulários ---------- */
+
+.mensagem-erro,
+.mensagem-info {
+  border-radius: var(--raio-pequeno);
+  padding: 8px 10px;
+  font-size: 13px;
+  margin: 0 0 14px;
+}
+
+.mensagem-erro { background: var(--cor-perigo-clara); color: var(--cor-perigo); }
+.mensagem-info { background: var(--cor-secundaria-clara); color: var(--azul-700); }
+
+/* ---------- dados clínicos de uma consulta (agenda, ficha do paciente e histórico) ---------- */
+
+p.dica {
+  margin: 4px 0 14px;
+  font-size: 13px;
+  color: var(--cor-texto-suave);
+}
+
+.resumo-consulta {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  background: var(--cor-secundaria-clara);
+  color: var(--azul-700);
+  border-radius: var(--raio-pequeno);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.detalhe-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.detalhe-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--cor-superficie);
+}
+
+.detalhe-item.largo { grid-column: 1 / -1; }
+
+.detalhe-rotulo {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--cor-texto-suave);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.detalhe-valor {
+  font-size: 15px;
+  color: var(--cor-texto);
+  word-break: break-word;
+}
+
+.detalhe-valor .etiqueta { margin-left: 6px; }
+
+/* ---------- paginação das listas ---------- */
+
+.paginacao {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cor-borda);
+}
+
+.paginacao-info,
+.paginacao-pagina {
+  font-size: 13px;
+  color: var(--cor-texto-suave);
+}
+
+.paginacao-botoes {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.paginacao-pagina { white-space: nowrap; }
+
+/* ---------- aviso no topo da página (ex.: senha temporária) ---------- */
+
+.aviso-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--cor-alerta-clara);
+  border: 1px solid #f6d58a;
+  color: #7a4a05;
+  border-radius: var(--raio);
+  padding: 12px 16px;
+  margin-bottom: 18px;
+  font-size: 14px;
+}
+
+.botao-carregando {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+/* Item de menu que é um botão (ex.: "Alterar senha") com a mesma aparência dos links */
+button.sidebar-link {
+  width: 100%;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-family: var(--fonte);
+  text-align: left;
+}
+
+.sidebar-separador {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--cor-borda);
+}
+
 .sidebar-backdrop {
   position: fixed;
   top: 60px;
@@ -699,6 +829,11 @@ body.sem-scroll {
   .cabecalho-pagina > .botao,
   .cabecalho-pagina > .grupo-botoes { width: 100%; }
   .cabecalho-pagina .botao { justify-content: center; }
+}
+
+@media (max-width: 600px) {
+  .paginacao { justify-content: center; }
+  .aviso-topo { flex-direction: column; align-items: flex-start; }
 }
 
 @media (max-width: 380px) {

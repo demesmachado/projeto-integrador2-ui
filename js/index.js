@@ -1,4 +1,4 @@
-/* index.js — lógica da página de entrada (termos de uso + login) */
+/* index.js — lógica da página de entrada (termos de uso + status do servidor + login pela API) */
 (function () {
   'use strict';
 
@@ -41,19 +41,43 @@
         document.getElementById('titulo-login').textContent = ROTULOS[papelSelecionado].titulo;
         document.getElementById('descricao-login').textContent = ROTULOS[papelSelecionado].descricao;
         document.getElementById('aviso-conta-teste').hidden = papelSelecionado !== 'superadmin';
-        esconderErro();
+        esconderMensagem();
       });
     });
   }
 
-  function mostrarErro(mensagem) {
+  function mostrarMensagem(texto, tipo) {
     const el = document.getElementById('mensagem-erro');
-    el.textContent = mensagem;
+    el.textContent = texto;
+    el.className = tipo === 'info' ? 'mensagem-info' : 'mensagem-erro';
     el.hidden = false;
   }
 
-  function esconderErro() {
+  function esconderMensagem() {
     document.getElementById('mensagem-erro').hidden = true;
+  }
+
+  /** Pergunta ao backend se ele está de pé (GET /saude) e mostra o resultado embaixo do formulário. */
+  async function verificarServidor() {
+    const quadro = document.getElementById('status-servidor');
+    const texto = document.getElementById('status-servidor-texto');
+    const botao = document.getElementById('botao-verificar-servidor');
+
+    quadro.className = 'status-servidor';
+    texto.textContent = 'Verificando o servidor...';
+    botao.hidden = true;
+    try {
+      await window.DB.Sistema.saude();
+      quadro.classList.add('online');
+      texto.textContent = 'Servidor conectado (' + window.DB.URL_API + ')';
+    } catch (erro) {
+      quadro.classList.add('offline');
+      texto.textContent =
+        erro.codigo === 'SEM_CONEXAO' || erro.codigo === 'TEMPO_ESGOTADO'
+          ? 'Servidor indisponível. Inicie o backend (npm run dev) e tente de novo.'
+          : 'O servidor respondeu com erro: ' + erro.message;
+      botao.hidden = false;
+    }
   }
 
   function configurarFormulario() {
@@ -62,40 +86,51 @@
 
     form.addEventListener('submit', async function (evento) {
       evento.preventDefault();
-      esconderErro();
+      esconderMensagem();
       const email = document.getElementById('campo-email').value.trim();
       const senha = document.getElementById('campo-senha').value;
       if (!email || !senha) {
-        mostrarErro('Informe e-mail e senha.');
+        mostrarMensagem('Informe e-mail e senha.');
         return;
       }
 
-      botao.disabled = true;
-      botao.textContent = 'Entrando...';
-      try {
-        const resultado = await window.DB.Auth.login(papelSelecionado, email, senha);
-        if (!resultado.ok) {
-          mostrarErro(resultado.erro);
-          return;
+      await App.executar(botao, async function () {
+        try {
+          const resposta = await window.DB.Auth.entrar(papelSelecionado, email, senha);
+          window.DB.Sessao.definir(resposta);
+          window.location.href = App.caminhoDashboard(resposta.usuario.papel);
+        } catch (erro) {
+          mostrarMensagem(App.mensagemErro(erro, 'Não foi possível entrar.'));
+          if (erro.codigo === 'SEM_CONEXAO' || erro.codigo === 'TEMPO_ESGOTADO') verificarServidor();
         }
-        window.DB.Sessao.definir(resultado.sessao);
-        window.location.href = window.App.caminhoDashboard(resultado.sessao.papel);
-      } finally {
-        botao.disabled = false;
-        botao.textContent = 'Entrar';
-      }
+      });
     });
   }
 
-  (async function iniciar() {
-    await window.DB.inicializar();
+  (function iniciar() {
+    // Quem já está logado vai direto para o painel do seu perfil.
     const sessao = window.DB.Sessao.obter();
     if (sessao) {
-      window.location.href = window.App.caminhoDashboard(sessao.papel);
+      window.location.href = App.caminhoDashboard(sessao.papel);
       return;
     }
+
     configurarTermos();
     configurarAbas();
     configurarFormulario();
+
+    // Recado deixado por outra página (ex.: a sessão expirou).
+    try {
+      const aviso = window.sessionStorage.getItem(window.DB.CHAVES.avisoLogin);
+      if (aviso) {
+        window.sessionStorage.removeItem(window.DB.CHAVES.avisoLogin);
+        mostrarMensagem(aviso, 'info');
+      }
+    } catch (e) {
+      /* sem recado */
+    }
+
+    document.getElementById('botao-verificar-servidor').addEventListener('click', verificarServidor);
+    verificarServidor();
   })();
 })();

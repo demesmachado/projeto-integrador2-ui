@@ -91,14 +91,33 @@ body.pagina-login {
   margin-bottom: 14px;
 }
 
-.mensagem-erro {
-  background: var(--cor-perigo-clara);
-  color: var(--cor-perigo);
-  border-radius: var(--raio-pequeno);
-  padding: 8px 10px;
-  font-size: 13px;
+/* no login a mensagem fica colada nos campos */
+#formulario-login .mensagem-erro,
+#formulario-login .mensagem-info {
   margin: -4px 0 14px;
 }
+
+.status-servidor {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 0;
+  font-size: 12.5px;
+  color: var(--cor-texto-suave);
+}
+
+.status-ponto {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--cor-texto-fraco);
+  flex-shrink: 0;
+}
+
+.status-servidor.online .status-ponto { background: var(--cor-primaria); }
+.status-servidor.offline { color: var(--cor-perigo); }
+.status-servidor.offline .status-ponto { background: var(--cor-perigo); }
+.status-servidor button { margin-left: auto; }
 
 .rodape-login {
   margin-top: 16px;
